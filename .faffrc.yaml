@@ -1,0 +1,63 @@
+# faff config — SUT P1 (link-shortener). git-only, agile lens, lights-out eligible.
+# The two explicit L4 lights-out dials this SUT needs to clear `faff lights-out --check`
+# dial-coherence: slots.review (adversarial), slots.spec_review (adversarial). The third leg,
+# gates.fallback, is fail-closed BY DEFAULT since FAFF-522 shipped (PR #403) — no explicit line
+# needed (FAFF-524 drops the restated-default line FAFF-513 originally planted here).
+slots:
+  methodology: faffter-dark-methodology-agile-delivery
+  spec: faffter-dark-nlspec
+  architecture: faffter-noon-architecture
+  env: faffter-noon-env-compose
+  evaluator: faffter-noon-evaluate
+  review: faffter-dark-adversarial-review     # L4 dial: adversarial second-opinion (was faffter-noon-review)
+  spec_review: faffter-dark-spec-review       # L4 dial: adversarial spec_review (was unset -> single-pass default)
+appetite: high
+# git-only autonomous on-switch: default opt-in keeps autonomous OFF; opt-out enables it.
+automation_default: opt-out
+intake_gate: warn
+budget:
+  # For L4 lights-out the budget-ceiling gate deliberately EXCLUDES max_attempts (a count is not
+  # an L4 governor) — the real spend governors are budget.cost (dollars, priced from the ADR-0048
+  # map — FAFF-427, the recommended default), budget.tokens, and budget.until. max_attempts may
+  # stay wired as an optional extra backstop only.
+  # `faff budget check` sums cache_read, so a small tokens ceiling breaches before a build lands.
+  max_attempts: 6
+  tokens: 30000000
+  # cost: 15   # optional: budget.cost — the recommended L4 governor (FAFF-427)
+  at_ceiling: stop
+# backends: namespace (FAFF-523/529) — named entries the adversarial `review`/`spec_review` slots'
+# refs below point at; replaces the legacy faffter_dark.adversarial primary+fallbacks scalar block.
+# api_key_env names resolve from .env.claude-box at call time (name only, never the key itself —
+# the box-env copy step below supplies the actual values, gitignored, never committed). Mirrors
+# faff-root's own currently-served model ids. ollama-local is keyless (no .env.claude-box key
+# needed) — its tailnet host is reachable from an in-cage SUT (operator has run this for months).
+backends:
+  nvidia-glm:
+    provider: nvidia
+    model: z-ai/glm-5.2
+    host: https://integrate.api.nvidia.com/v1
+    auth: api-key
+    api_key_env: NVIDIA_API_KEY
+    egress: external
+    timeout: 480
+  gemini-gemma:
+    provider: gemini
+    model: models/gemma-4-31b-it
+    host: https://generativelanguage.googleapis.com/v1beta/openai
+    auth: api-key
+    api_key_env: GEMINI_API_KEY
+    egress: external
+    timeout: 480
+  # ollama-local (operator-private tailnet ollama backend) relocated to the
+  # gitignored .faffrc.local.yaml overlay (FAFF-618, mirroring FAFF-587) so this
+  # repo carries no operator host. The overlay's adversarial refs list restates
+  # all three entries (sequences replace wholesale); this base advertises only
+  # the two cloud backends.
+
+# faffter-dark: adversarial `review`/`spec_review` slots' reference list — points at the named
+# backends: entries above, primary-first (FAFF-523's ordered-reference form, no "primary" key).
+faffter_dark:
+  adversarial:
+    refs:
+      - nvidia-glm
+      - gemini-gemma
