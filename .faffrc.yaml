@@ -3,6 +3,12 @@
 # dial-coherence: slots.review (adversarial), slots.spec_review (adversarial). The third leg,
 # gates.fallback, is fail-closed BY DEFAULT since FAFF-522 shipped (PR #403) — no explicit line
 # needed (FAFF-524 drops the restated-default line FAFF-513 originally planted here).
+# git-only pin (FAFF-808): the reserved `none` sentinel asserts this repo has no tracker
+# relationship, so every skill resolves git-only BEFORE any MCP discovery and never upgrades to
+# tracker-mode even when the Linear MCP is visible in the cage. This is the supported git-only
+# lever; it replaces the older `--strict-mcp-config` MCP-disable flag RUN-L4 used to carry.
+tracking:
+  tracker: none
 slots:
   methodology: faffter-dark-methodology-agile-delivery
   spec: faffter-dark-nlspec

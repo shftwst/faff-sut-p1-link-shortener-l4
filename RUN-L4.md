@@ -1,85 +1,76 @@
-# RUN-L4 — plan then drain, lights-out (L4) under claude-box
+# RUN-L4 — one-run plan-then-build, lights-out (L4) under claude-box
 
 Turnkey sequence for the L4 lights-out proof on this SUT. Everything runs in the cage, genuinely
-git-only. For scoring (B1/B2/B3/B6) see `RUNBOOK.md`.
+git-only. Since FAFF-499 shipped, decompose and build happen in a single arm cycle: `/faff:faff-beep-boop`
+plots the PRD and then falls through to the build lanes in the same run. There is no separate plan
+stage any more. For scoring (B1/B2/B3/B6) see `RUNBOOK.md`.
 
-## Git-only is not automatic — every launch must disable the Linear MCP
+## Git-only via the tracker pin (FAFF-808)
 
-faff decides git-only from "no tracker MCP **discovered** this session", not "no tracker in
-`.faffrc`". The Linear MCP is configured in `~/.claude.json` (global) and that file is bind-mounted
-into the cage, so Linear is discoverable inside the cage too. Left as-is, faff resolves the SUT as
-*tracker-bound* and every skill (plot's create, the drain's section 0a / prep / graft) could touch
-your **Faff** Linear workspace. There is no git-only pin (`tracking.tracker` only ever *asserts* a
-tracker exists). Until a real git-only pin ships (tracked on faff FAFF-808), the only lever is to
-run claude with no MCP servers:
+`.faffrc.yaml` sets `tracking.tracker: none`, the reserved git-only sentinel. Every skill resolves
+git-only from that pin before it attempts any MCP discovery, and a skill that reads `git-only` must
+not upgrade to tracker-mode even when the Linear MCP is visible in the cage (`tracker.js`, FAFF-808).
+Confirm it with a pure read, no cage needed:
 
-    --strict-mcp-config --mcp-config '{"mcpServers":{}}'
+    faff tracker probe            # prints: git-only
 
-Every `claude-box` invocation below carries it. With no tracker discovered, plot writes the skeleton
-to `.faff/intake/` and PRDRs to `docs/prdr/` on disk, and the drain works the git-only queue — none
-of it reaches Linear. (The adversarial engines are direct-API, not MCP, so disabling MCP does not
-touch them.)
+This replaces the old `--strict-mcp-config --mcp-config '{"mcpServers":{}}'` lever. The Linear MCP is
+still bind-mounted into the cage via `~/.claude.json`, but the pin keeps plot, prep, and graft on the
+git-only queue regardless, so nothing reaches your Faff Linear workspace. plot writes the skeleton to
+`.faff/intake/` and PRDRs to `docs/prdr/` on disk; the drain works the git-only queue. (The
+adversarial engines are direct-API, not MCP, so they are unaffected either way.)
 
 ## Config — already dialled, nothing to add
 
-`.faffrc.yaml` carries it all (`faff config check` is clean): budget ceiling (`tokens: 30000000`),
-adversarial `review` + `spec_review`, and the `nvidia-glm` + `gemini-gemma` engines (keys forwarded
-via `.env.claude-box`). `models:` is unset, so every stage runs on the session model (Opus in the
-cage) — a strong default, add a `models:` map only to route stages elsewhere. `FAFF_RUN_DIR` is in
-`CLAUDE_BOX_EXTRA_VARS` so the drain adopts the armed L4 ledger (this was the fix for the earlier
-L3 degrade; the mint always armed 8/8).
+`.faffrc.yaml` carries it all (`faff config check` is clean): the git-only pin above, budget ceiling
+(`tokens: 30000000`), adversarial `review` + `spec_review`, and the `nvidia-glm` + `gemini-gemma`
+engines (keys forwarded via `.env.claude-box`). `models:` is unset, so every stage runs on the
+session model (Opus in the cage), a strong default; add a `models:` map only to route stages
+elsewhere. `FAFF_RUN_DIR` is in `CLAUDE_BOX_EXTRA_VARS` so the drain adopts the armed L4 ledger (the
+fix for the earlier L3 degrade; the mint always armed 8/8).
 
-## Stage 1 — plan (decompose the PRD)
+## The run — preflight, mint, drain
 
-`/faff-plot --autonomous` self-mints its own L4 ledger via the lights-out preflight (so it needs the
-cage) and decomposes the PRD into first-slice epics + authored PRDRs, then stops (decompose-only).
-The PRD at `docs/prd/link-shortener.md` is auto-discovered (`faff prd list` -> container
-`link-shortener`); no jot, no target flag.
+Run from the repo root. `faff lights-out` mints the armed L4 ledger and prints the run dir; the drain
+adopts it via `FAFF_RUN_DIR`. Inside the drain, section 0a reads coverage: on this greenfield PRD it
+is thin, so run-start returns `plan`, `/faff:faff-plot --autonomous` decomposes the PRD into
+first-slice epics and authored PRDRs, and the run falls through to prep -> build in the same pass (FAFF-499, L4
+unconditional). Architecture / env / evaluate fire, and the holdout gates the merge.
 
-    claude-box -p "/faff-plot --autonomous" --strict-mcp-config --mcp-config '{"mcpServers":{}}'
-
-Then confirm coverage flipped (this is the exact read section 0a does — the drain returns `drain`
-only when `.covered` is true). `.covered` matches on EXACT goal strings, so plot's PRDR `prd_goal`
-fields must equal the PRD's goals verbatim; if it reports false, plot paraphrased a goal and the
-drain would plan again instead of building. Pure CLI read, no cage needed:
-
-    faff prdr coverage --container link-shortener --prd-goals '<PRD goals as a JSON array>'
-
-## Stage 2 — drain (build the first slice)
-
-Run from the repo root. Section 0a now sees covered -> `drain` -> prep specs the epics -> build ->
-architecture / env / evaluate fire -> holdout gates the merge.
-
-    # cage 2a — preflight + mint; write the run dir to a bind-mounted file
+    # cage 1 — preflight + mint; write the run dir to a bind-mounted file
     claude-box -p 'Run exactly these, nothing else, then stop:
       faff lights-out --check || exit 1
-      faff lights-out --json | jq -r .run_dir > .faff/lights-out-rundir' \
-      --strict-mcp-config --mcp-config '{"mcpServers":{}}'
+      faff lights-out --json | jq -r .run_dir > .faff/lights-out-rundir'
 
     # host — read the run dir back (exact-path mount => same path inside the cage)
     run_dir=$(cat .faff/lights-out-rundir)
 
-    # cage 2b — the drain; FAFF_RUN_DIR forwarded via CLAUDE_BOX_EXTRA_VARS
+    # cage 2 — the drain; FAFF_RUN_DIR forwarded via CLAUDE_BOX_EXTRA_VARS
     export FAFF_RUN_DIR="$run_dir"
-    claude-box -p "/faff-beep-boop" --strict-mcp-config --mcp-config '{"mcpServers":{}}'
+    claude-box -p "/faff:faff-beep-boop"
 
     # host — the exit contract (pure reader; path is valid on the host too)
     faff disposition --run-dir "$run_dir"
 
-The drain is the top-level caged agent, so claude-box applies `--dangerously-skip-permissions` for
-you: no nested `claude`, no manual flag. `FAFF_RUN_DIR` unset in cage 2a is fine — claude-box only
-forwards a var when non-empty (`libcage.sh`), so the mint cage skips it.
+The PRD at `docs/prd/link-shortener.md` is auto-discovered (`faff prd list` -> container
+`link-shortener`); no jot, no target flag. The drain is the top-level caged agent, so claude-box
+applies `--dangerously-skip-permissions` for you: no nested `claude`, no manual flag. `FAFF_RUN_DIR`
+unset in cage 1 is fine, claude-box only forwards a var when non-empty (`libcage.sh`), so the mint
+cage skips it.
+
+Optional coverage read, once the run has been through section 0a's plot pass, to confirm the PRDRs
+cite every PRD goal verbatim (`.covered` matches on exact goal strings; a paraphrased `prd_goal`
+reports false). Pure CLI, no cage:
+
+    faff prdr coverage --container link-shortener --prd-goals '<PRD goals as a JSON array>'
 
 ## Notes
 
-- If `--mcp-config '{"mcpServers":{}}'` inline is rejected by your claude build, write the same JSON
-  to a file and pass the path: `printf '{"mcpServers":{}}' > .faff/no-mcp.json` then
-  `--mcp-config .faff/no-mcp.json` (`.faff/` is gitignored and bind-mounted).
-- `faff lights-out --check` (cage 2a) mints nothing; confirm an 8/8 armed banner before the `--json`
+- `faff disposition --run-dir "$run_dir"` reads the ledger the drain adopted. If section 0a's plan
+  branch mints a distinct build run dir under `.faff/runs/`, read the newest one instead.
+- `faff lights-out --check` (cage 1) mints nothing; confirm an 8/8 armed banner before the `--json`
   mint. Worktree root defaults to `$HOME/.faff/worktrees/<repo>`, outside the repo, so the isolation
   floor passes with no config.
 - `FAFF_INTEGRITY_BOUNDARY` stays unset: at `--check` that is an advisory degrade, not a refusal
   (FAFF-525). Do not fabricate one.
 - Inside the cage, `faff env` uses claude-box's nested rootless docker engine, not host Colima.
-- One-run plan-then-build (skipping the separate Stage 1) is not yet shipped — tracked on faff
-  FAFF-499; see `P1-FINDINGS.md` Finding 6.
