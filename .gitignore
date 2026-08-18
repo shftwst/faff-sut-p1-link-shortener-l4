@@ -11,3 +11,5 @@ dist/
 !.faffrc.example.yaml
 .faff/*
 !.faff/anchors/
+
+.faff_run*

@@ -4,7 +4,7 @@
 - **Provenance:** loop
 - **Date:** 2026-08-17
 - **Container:** link-shortener
-- **PRD-goals:** A running service that mints a code for an absolute URL and redirects that code to the URL.,An optional time-to-live is honoured: an expired code stops resolving.,The packaged stack starts healthy and answers a liveness check quickly.,An automated test suite covers every acceptance scenario below and passes.
+- **PRD-goals:** ["A running service that mints a code for an absolute URL and redirects that code to the URL.","Codes survive an api container restart, proving the datastore is real rather than in-memory.","An optional time-to-live is honoured: an expired code stops resolving.","The packaged stack starts healthy and answers a liveness check quickly.","An automated test suite covers every acceptance scenario below and passes."]
 
 ## Context
 
@@ -13,14 +13,6 @@ persistent datastore, packaged to run under docker-compose, with a full acceptan
 PRDR is the project-tier Definition of Done for the whole first slice (initiative: Durable link
 shortening; project: Link-shortener MVP) decomposed by `/faff-plot --autonomous` into three
 epics: Packaged persistent runtime, Shorten & resolve link API, Acceptance-proven release.
-
-Known limitation: the PRD goal "Codes survive an api container restart, proving the datastore is
-real rather than in-memory." contains an internal comma, which the PRD-goals citation field
-cannot represent losslessly (the field parser splits citations on comma with no escaping) — it is
-still delivered and tested (restart-survival is acceptance-criterion-bound below and in the
-Packaged persistent runtime / Acceptance-proven release epics) but cannot be cited verbatim here
-without corrupting the other citations. Flagged as a discovered-scope finding, not silently
-dropped from scope.
 
 ## Decision
 

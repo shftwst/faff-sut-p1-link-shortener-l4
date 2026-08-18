@@ -47,7 +47,7 @@ unconditional). Architecture / env / evaluate fire, and the holdout gates the me
 
     # cage 2 — the drain; FAFF_RUN_DIR forwarded via CLAUDE_BOX_EXTRA_VARS
     export FAFF_RUN_DIR="$run_dir"
-    claude-box -p "/faff:faff-beep-boop"
+    claude-box --model claude-opus-4-8 --effort high --verbose --output-format stream-json -p "/faff:faff-beep-boop" | tee run.log
 
     # host — the exit contract (pure reader; path is valid on the host too)
     faff disposition --run-dir "$run_dir"

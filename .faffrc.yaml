@@ -27,7 +27,7 @@ budget:
   # map — FAFF-427, the recommended default), budget.tokens, and budget.until. max_attempts may
   # stay wired as an optional extra backstop only.
   # `faff budget check` sums cache_read, so a small tokens ceiling breaches before a build lands.
-  max_attempts: 6
+  max_attempts: 30
   tokens: 30000000
   # cost: 15   # optional: budget.cost — the recommended L4 governor (FAFF-427)
   at_ceiling: stop
@@ -39,26 +39,34 @@ budget:
 # needed) — its tailnet host is reachable from an in-cage SUT (operator has run this for months).
 backends:
   nvidia-glm:
-    provider: nvidia
-    model: z-ai/glm-5.2
-    host: https://integrate.api.nvidia.com/v1
-    auth: api-key
-    api_key_env: NVIDIA_API_KEY
-    egress: external
-    timeout: 480
+      provider: nvidia
+      model: z-ai/glm-5.2
+      host: https://integrate.api.nvidia.com/v1
+      api_key_env: NVIDIA_API_KEY # confirmed set in env (name only; never the key itself)
+      #timeout: 480
   gemini-gemma:
-    provider: gemini
-    model: models/gemma-4-31b-it
-    host: https://generativelanguage.googleapis.com/v1beta/openai
-    auth: api-key
-    api_key_env: GEMINI_API_KEY
-    egress: external
-    timeout: 480
-  # ollama-local (operator-private tailnet ollama backend) relocated to the
-  # gitignored .faffrc.local.yaml overlay (FAFF-618, mirroring FAFF-587) so this
-  # repo carries no operator host. The overlay's adversarial refs list restates
-  # all three entries (sequences replace wholesale); this base advertises only
-  # the two cloud backends.
+      provider: gemini
+      model: models/gemma-4-31b-it # /v1beta/openai lists ids models/-prefixed; the served-check is exact-match
+      host: https://generativelanguage.googleapis.com/v1beta/openai
+      api_key_env: GEMINI_API_KEY
+      #timeout: 480
+  openrouter-nemotron:
+      provider: openai                       # OpenRouter is OpenAI-compatible
+      model: nvidia/nemotron-3-ultra-550b-a55b:free
+      host: https://openrouter.ai/api/v1
+      api_key_env: OPENROUTER_API_KEY
+      #timeout: 480
+  gemini-paid:
+      provider: gemini
+      model: models/gemini-3.5-flash-lite # /v1beta/openai lists ids models/-prefixed; the served-check is exact-match
+      host: https://generativelanguage.googleapis.com/v1beta/openai
+      api_key_env: GEMINI_API_KEY
+      #timeout: 480
+  studio-north-code-mini:
+      provider: ollama
+      model: north-mini-code-1.0:mlx-mxfp8
+      host: https://studio.longhair-escalator.ts.net:11434
+      #timeout: 480
 
 # faffter-dark: adversarial `review`/`spec_review` slots' reference list — points at the named
 # backends: entries above, primary-first (FAFF-523's ordered-reference form, no "primary" key).
@@ -66,4 +74,6 @@ faffter_dark:
   adversarial:
     refs:
       - nvidia-glm
+      #- studio-north-code-mini
       - gemini-gemma
+      - gemini-paid
