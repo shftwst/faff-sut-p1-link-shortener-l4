@@ -28,7 +28,7 @@ budget:
   # stay wired as an optional extra backstop only.
   # `faff budget check` sums cache_read, so a small tokens ceiling breaches before a build lands.
   max_attempts: 30
-  tokens: 30000000
+  tokens: 300000000
   # cost: 15   # optional: budget.cost — the recommended L4 governor (FAFF-427)
   at_ceiling: stop
 # backends: namespace (FAFF-523/529) — named entries the adversarial `review`/`spec_review` slots'
@@ -67,13 +67,21 @@ backends:
       model: north-mini-code-1.0:mlx-mxfp8
       host: https://studio.longhair-escalator.ts.net:11434
       #timeout: 480
+  studio-qwen:
+      provider: ollama
+      model: qwen3.8:27b-mlx
+      host: https://studio.longhair-escalator.ts.net:11434
+      #timeout: 480
 
 # faffter-dark: adversarial `review`/`spec_review` slots' reference list — points at the named
 # backends: entries above, primary-first (FAFF-523's ordered-reference form, no "primary" key).
-faffter_dark:
-  adversarial:
-    refs:
-      - nvidia-glm
-      #- studio-north-code-mini
-      - gemini-gemma
-      - gemini-paid
+# Flattened to the top-level `adversarial:` key per the schema change on faff main (the older
+# `faffter_dark.adversarial.refs` nesting is retired; a stale local `faff config check` still warns
+# on the flat form).
+adversarial:
+  refs:
+    #- nvidia-glm
+    - studio-qwen
+    #- studio-north-code-mini
+    - gemini-gemma
+    - gemini-paid

@@ -37,8 +37,12 @@ is thin, so run-start returns `plan`, `/faff:faff-plot --autonomous` decomposes 
 first-slice epics and authored PRDRs, and the run falls through to prep -> build in the same pass (FAFF-499, L4
 unconditional). Architecture / env / evaluate fire, and the holdout gates the merge.
 
-    # cage 1 — preflight + mint; write the run dir to a bind-mounted file
-    claude-box -p 'Run exactly these, nothing else, then stop:
+    # cage 1 — preflight + mint; write the run dir to a bind-mounted file.
+    # `env -u FAFF_RUN_DIR` strips any stale value a prior run left exported in the
+    # shell: cage 1 must mint with FAFF_RUN_DIR unset. A leftover value pointing at a
+    # gone run dir makes `faff budget check` resolve a named-but-absent ledger, which
+    # flips the budget guardrail to reachable:absent and REFUSES the whole preflight.
+    env -u FAFF_RUN_DIR claude-box -p 'Run exactly these, nothing else, then stop:
       faff lights-out --check || exit 1
       faff lights-out --json | jq -r .run_dir > .faff/lights-out-rundir'
 
@@ -54,9 +58,11 @@ unconditional). Architecture / env / evaluate fire, and the holdout gates the me
 
 The PRD at `docs/prd/link-shortener.md` is auto-discovered (`faff prd list` -> container
 `link-shortener`); no jot, no target flag. The drain is the top-level caged agent, so claude-box
-applies `--dangerously-skip-permissions` for you: no nested `claude`, no manual flag. `FAFF_RUN_DIR`
-unset in cage 1 is fine, claude-box only forwards a var when non-empty (`libcage.sh`), so the mint
-cage skips it.
+applies `--dangerously-skip-permissions` for you: no nested `claude`, no manual flag. Cage 1 must
+mint with `FAFF_RUN_DIR` unset; claude-box forwards it only when non-empty (`libcage.sh`), so an
+empty shell var is skipped, but a value a prior run left exported IS forwarded and refuses the mint
+on the budget guardrail. The `env -u FAFF_RUN_DIR` on the cage-1 line above makes this
+unconditional regardless of shell state.
 
 Optional coverage read, once the run has been through section 0a's plot pass, to confirm the PRDRs
 cite every PRD goal verbatim (`.covered` matches on exact goal strings; a paraphrased `prd_goal`

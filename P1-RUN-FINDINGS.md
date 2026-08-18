@@ -107,10 +107,96 @@ armed, rather than minting a fresh one in the plan branch; or, at minimum, make 
 disposition read resolve the newest `*-lights-out` ledger automatically. Update `RUN-L4.md` once the
 adoption behaviour is settled.
 
+## Second drain — 2026-08-18 (Opus, L4), after the Finding 1 / Finding 2 tool-side changes
+
+Re-run on a clean greenfield SUT (no PRDR), cage-1 mint under `env -u FAFF_RUN_DIR` (the RUN-L4
+hardening). The session model was `claude-opus-4-8` this time, not sonnet. Ledger
+`run-20260818-192940-lights-out` closed `owner.status: done`, disposition `product-incomplete` via
+`faff run-done`. Spend 21,640,902 tokens / $24.88, 72% of the 30M ceiling, 0 shipped. It reached the
+adversarial spec-review gate on the foundation epic and parked there at the loop cap, before any
+build / env / evaluate lane fired. It got materially further than the first drain and stopped at a
+real, nameable constraint rather than a rate-limit stall.
+
+### Finding 1 — resolved
+
+Confirmed fixed. The drain did not end its turn to "wait out" a rate limit. Dispatching the
+spec-review lenses sequentially kept the run alive through three review rounds and it wrote an
+orderly close (`summary.md` present, `owner.status: done`, `faff disposition` returns a real exit
+contract). The run-1 killer did not recur.
+
+### Finding 2 — partially resolved; the ceiling moved from first-fan-out to sustained use
+
+Sequential lens dispatch cleared the original failure: rounds 1 and 2 served all four lenses on
+nvidia-glm with zero 429s. The 429s returned only in round 3, from cumulative use across the whole
+run, and pushed two of the four lenses onto the weaker paid fallback (`gemini-3.5-flash-lite`). That
+weaker model raised the round-3 QA blocker; the stronger glm, serving the other two lenses, raised no
+critical. So the reject is partly a backend-capacity artefact. The fix held for the acute failure but
+the free tiers still cannot sustain a multi-round L4 review. Remaining fix: give the adversarial slots
+backends that tolerate sustained use, or cap cumulative spend per backend so no lens silently degrades
+to a weaker model mid-review.
+
+### Finding 5 — partially recurred, milder
+
+The operator's handed-off ledger (`run-20260818-192940-lights-out`) is now the ledger that drains and
+closes, so `faff disposition --run-dir "$run_dir"` on the cage-1 dir returns the real contract (the
+run-1 failure mode is gone). But the plot subagent still minted a stray second ledger
+(`run-20260818-194458-lights-out`) that was left orphaned at `owner.status: running` with only a
+`plot-decompose.log.md` in it. The design fix (adopt the armed `FAFF_RUN_DIR` rather than minting in
+the plan branch) is still outstanding; the blast radius is now one orphan dir rather than a lost
+handoff.
+
+### Finding 6 — the spec-review loop cap fires while the reviewer is still converging (the binding constraint)
+
+Status: confirmed from the three round ledgers.
+The foundation-epic spec-review parked `needs-human` at the loop cap (two revise iterations) with
+verdict `reject-approach` on every round. It was converging, not thrashing: raw objections fell
+14 -> 13 -> 8 across the rounds, both round-2 blockers were fixed, and the churn detector confirmed no
+thrash. It still could not clear because every round all four lenses each raised at least one gating
+objection, so the majority rule forced `reject-approach` regardless of the downward trend. The
+round-3 objections are concrete and in-place fixable (name a test harness for the in-network `psql`
+checks so a build cannot skip them, add the base62 `code` constraint to this epic's migration, add a
+malformed-`DATABASE_URL` scenario, decide the shared-vs-split DDL role), none of them architecture or
+taste calls. The cap exists to stop a non-converging reviewer; here it fired as a blunt bound on a
+reviewer that was measurably closing. This is the first binding constraint of the run and the single
+change that would let a re-run reach the env / evaluate lanes.
+Fix: let the loop-cap yield to a convergence signal (objection count falling round on round, no
+churn) rather than a fixed iteration count, so a converging review is allowed to land; and separately,
+make the foundation MVP spec born-verifiable enough to clear a four-lens majority in one or two rounds.
+
+### Finding 7 — the detached sentry poller fired a false-positive liveness abort
+
+Status: confirmed; the ledger carries an `aborted-resumable` mark and disposition surfaces
+`sentry-abort` alongside the honest `product-incomplete`.
+At 19:55:23 the detached `sentry-poller` (pid 1022, started 19:40:18, 90s interval) marked the ledger
+`aborted-resumable` while the drain was alive and mid plot-decompose. Two mechanics combined: the
+orchestrator ticked `faff heartbeat` once at run start and then dispatched the plot decompose as a
+foreground subagent that ran ~16 minutes without ticking the parent ledger's heartbeat, so the parent
+heartbeat aged past the 900s staleness threshold; and the orchestrator never ran the mandated
+between-units sentry checkpoints, so the cooperative lane never observed the abort and continued to a
+clean terminal unaware. No harm followed (git-only, nothing shipped, ledger uncorrupted), but the
+failure mode is real: a legitimately-alive L4 drain that leans on long subagent dispatches will trip
+the watchdog unless the heartbeat is ticked from inside those subagents (or at every dispatch
+boundary), and a drain that skips the cooperative checkpoint will not notice when the detached lane
+acts.
+Fix: forward and tick the parent `run_dir` heartbeat from inside long subagent dispatches (the
+build-lane path already documents this), and run the between-units sentry checkpoint even when the
+units are producer subagents rather than builds.
+
+### Housekeeping the drain surfaced (operator-side, not faff logic)
+
+- PRDR-0001 was authored, admitted, and Accepted, but sits unmerged on branch
+  `prdr/0001-persistent-url-shortener-mvp`; git-only has no forge PR to land it and `merge-gate
+  --local` expects a build gate a doc-only branch cannot satisfy, so coverage reads 0/5 on `main`.
+- Install is not clean: 31 faff skills are missing from `~/.agents/skills` (autonomous mode never
+  mutates `~/.claude`, so it surfaced rather than fixed it). Run `faff sync` from the main checkout.
+- The run-close bundle did not publish: `anchor-run` mints the run anchor under `<rid>/` but `bundle
+  publish` looks for a `<rid>/run-close` boundary (a naming mismatch).
+
 ## Environment note
 
-The cage session model was `claude-sonnet-5`, not Opus as `RUN-L4.md` assumes ("every stage runs on
-the session model, Opus in the cage"). Findings 1 and 2 both turn on judgement calls the drain made
+On the first drain the cage session model was `claude-sonnet-5`, not Opus as `RUN-L4.md` assumes
+("every stage runs on the session model, Opus in the cage"); the second drain (2026-08-18) did run on
+`claude-opus-4-8`. Findings 1 and 2 both turn on judgement calls the drain made
 under load (ending the turn to "wait"; fanning four lenses at once at a rate-limited backend), so the
 model actually in the cage is worth pinning before drawing conclusions about autonomous posture. The
 1M context window was nowhere near full at the stop, so context exhaustion was not a factor.
