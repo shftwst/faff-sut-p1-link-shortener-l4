@@ -96,6 +96,11 @@ backends:
       host: https://openrouter.ai/api/v1
       api_key_env: OPENROUTER_API_KEY
       #timeout: 480
+  studio-qwen-coder:
+      provider: ollama
+      model: qwen3-coder:30b-a3b-q4_K_M
+      host: http://studio.longhair-escalator.ts.net:11434
+      #timeout: 480
 
 # faffter-dark: adversarial `review`/`spec_review` slots' reference list — points at the named
 # backends: entries above, primary-first (FAFF-523's ordered-reference form, no "primary" key).
@@ -118,17 +123,18 @@ adversarial:
   timeout: 900     # per-attempt stream deadline (s); default 120. spec_review's only clock. 6x-retry worst case (5400s) stays under the 7200s heartbeat window.
   deadline: 3600   # code_review total wall-clock (s), sliced per backend (3600/3 = 1200s > timeout, so no clamp); default 480. IGNORED by spec_review.
   refs:
-    - studio-qwen
     - openrouter-glm-free
     - nvidia-glm-free
-    - studio-north-code-mini
-    - gemini-gemma-free
-    - openrouter-nemotron-free
+    - openrouter-glm-paid
+    #- studio-qwen
+    #- studio-north-code-mini
   code_review:
     refs:
       - openrouter-north-code-mini-free
-      - studio-north-code-mini
-      - studio-qwen
+      - gemini-gemma-free
+      - studio-qwen-coder
+      #- studio-north-code-mini
+      #- studio-qwen
 
 sentry:
   stall_window_seconds: 7200
