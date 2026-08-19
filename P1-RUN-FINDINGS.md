@@ -192,6 +192,164 @@ units are producer subagents rather than builds.
 - The run-close bundle did not publish: `anchor-run` mints the run anchor under `<rid>/` but `bundle
   publish` looks for a `<rid>/run-close` boundary (a naming mismatch).
 
+## Third drain — 2026-08-19 (Opus, L4), after the deadline / heartbeat / backend tuning
+
+Ledger `run-20260819-142731-lights-out`. Furthest any drain has reached, but it **stopped without a
+build**, parked resumable. Terminal `success` result at 47 turns, ~48 min, $21.69, ~13-21M of 300M
+tokens, 0 of 30 build attempts. What completed: plot decomposed the PRD into a linear 5-epic chain
+(skeleton -> mint -> redirect -> TTL -> acceptance) and authored 3 PRDRs, and this time the run
+**landed them on `main`** (commit `04d4590`), not on an unmerged branch. Prep produced a
+high-confidence root-epic spec and reached the adversarial spec-review gate. No build lane fired.
+
+### Finding 1 — recurred, and is again the stopper (different trigger, same root cause)
+
+Confirmed from `run.log`: the final result record is `subtype: success`, and the closing message is
+"The spec-review re-run is now underway in the background on the fixed backend ... I'll pick up when
+it completes." The drain launched the spec-review re-run as a background step and ended its `-p`
+turn expecting to resume when it finished. Headless `-p` has no scheduler: ending the turn exits the
+cage, and nothing picked the review back up (round-4 fan-out left an empty result). This is the same
+failure as the first drain (end the turn expecting an auto-resume that never comes), reached by a
+different path (backgrounding a critical-path step rather than "waiting out" a rate limit). It
+confirms the launcher-side fix is the one that matters: a single `-p` shot cannot hold a greenfield
+plan-then-build to completion; the drain must be wrapped in an explicit resume loop
+(`claude-box -r <id>` until the ledger closes), or the drain must never end a turn on a pending
+in-turn step.
+
+### Finding 2 — beaten, with a caveat about which backend actually served
+
+No HTTP 429 anywhere across four review rounds, the acute failure that killed the first drain did not
+recur. Caveat: `studio-qwen` was configured with an `https://` host but ollama serves `http://`, so
+the primary reviewer calls failed and rounds 1-3 ran on the gemini fallbacks (`gemma`, `gemini-paid`),
+not on studio-qwen. The mid-run scheme fix (`https` -> `http` on both studio backends) only brought
+studio-qwen online for the round-4 re-run. So "no 429" is real but the local primary was not the
+thing carrying the review until the very end, the paid gemini fallback absorbed it.
+
+### Finding 7 — recurred harmless, and the earlier fix targeted the WRONG knob
+
+The detached poller tripped `wall-clock-runaway` at 14:50:23 on a stale heartbeat
+(`heartbeat_age_secs: 907`, `tripped_on: heartbeat-staleness`), setting `owner.status:
+aborted-resumable` and `disposition: needs-attention (sentry-abort)`. It did **not** halt the run: the
+trip is `intervention: abort` but `authority: channel-D-only`, `detection_trust.trusted: false`,
+`disposition: reconcile-only` (because `FAFF_INTEGRITY_BOUNDARY` is unset -> no-declaration), and the
+reconcile check verified the ledger intact. The drain ran straight through it (tidy, prep, and all
+spec-review rounds happened after 14:50).
+
+Correction to the earlier hardening: the abort record shows `stall_window_secs: 900`, so
+`FAFF_RUN_HEARTBEAT_STALE_SECS=7200` did nothing for the poller. That env var is honoured only by the
+cooperative `faff sentry check` (`sentrycheck.js`); the **detached poller** reads its window from the
+config key `sentry.stall_window_secs` (`sentry.js:301`, default 900). The correct fix is
+`sentry.stall_window_secs: 7200` in `.faffrc.yaml` (the `sentry` namespace is writable), not the env
+var. Interaction to remember: the `reconcile-only` disposition is what keeps this false abort
+harmless; if `FAFF_INTEGRITY_BOUNDARY` is ever declared the abort becomes trusted and could halt a
+healthy run at the between-units checkpoint, so `sentry.stall_window_secs` must be widened BEFORE any
+integrity boundary is declared.
+
+### Finding 8 — commit signing blocked every git-only commit (host-environment, not faff)
+
+The drain found that global `commit.gpgsign=true` could not be satisfied: the ssh signing key is
+passphrase-locked and undecryptable in the cage, so every git-only commit (specs, PRDR landings,
+merges) failed. It worked around this by setting a local `commit.gpgsign=false`, which unblocked the
+commits and let the three Accepted PRDRs land on `main`. The whole repo history is unsigned, so the
+local override is consistent, but it is a host-environment gap the drain had to self-heal. Fix on the
+operator side: either provide a decryptable signing key in the cage or set `commit.gpgsign=false` for
+this repo up front so the drain does not spend a turn diagnosing it.
+
+### Finding 9 — ollama tailnet backends must be `http://`, not `https://` (config)
+
+`studio-qwen` and `studio-north-code-mini` were configured at `https://studio...:11434`, but the
+ollama server serves plain `http` on that port, so every call to the local primary failed until the
+scheme was corrected to `http://` mid-run. This is the same class as Finding 2's backend-capacity
+issue: a misconfigured primary silently degrades the review onto the fallback chain. Fix: pin the
+studio ollama backends to `http://` in `.faffrc.yaml` (done mid-run; keep it).
+
+### Finding 10 — the L4 review never had a working strong reviewer; the reviewer context size is the cost/latency driver
+
+Status: diagnosed post-run by replaying the exact spec-review request against studio-qwen directly.
+Across all 12 lens-rounds of the third drain, `studio-qwen` (the intended strong local primary) served
+zero reviews and `gemini-gemma` was HTTP-429 the whole time, so every objection that parked the run
+came from the last fallback, `gemini-3.5-flash-lite` (the weakest paid model). Its blockers were a mix
+of a couple of legitimate points (unauthenticated `/healthz` metadata disclosure; DSN log redaction)
+and several over-strict or invented criticals (Go 1.22-vs-1.23 pedantry against a PRD example; a
+"DSN -> arbitrary local file inclusion + command injection" critical predicated on the attacker
+already owning the container env; a faff-internal ADR-promotion process objection). The park is a
+low-confidence artifact of a single weak reviewer, not a verdict from the intended diverse panel.
+
+Replaying the architectural lens directly established why qwen never served, a chain of causes:
+1. `https://` scheme -> TLS handshake failure (`EPROTO ... wrong version number`); fixed to `http://`.
+2. With `http://`, qwen is reachable (200 in 0.06s), the model is served (`qwen3.8:27b-mlx`), a trivial
+   non-streaming chat returns in ~3s, and `think:false` IS honoured. But the real spec-review call goes
+   through `review-call.mjs`, which uses `stream:true`; the studio MLX server buffers rather than
+   flushing incrementally, so on the real prompt it sends no bytes for the full 900s and review-call's
+   idle-timeout kills it with zero output.
+3. The real prompt is ~296KB (~76K tokens), and ~293KB of that is faff's own `SKILL.md` passed as
+   reviewer context. Prompt-eval of ~70K tokens on a 27B MLX model dominates: a direct NON-streaming
+   replay (`stream:false`, `think:false`) also hit the 900s (15-minute) cap with zero output. So this
+   is not merely a streaming/buffering bug, qwen genuinely cannot produce one refutation of this
+   prompt within 15 minutes on the studio hardware. (No `prompt_eval_count`/`eval_count` could be
+   captured because no response ever completed.) The context size, not the spec, is the cost and
+   latency driver, and it is re-evaluated on every lens and every round (4 lenses x 3-4 rounds).
+
+Exact prompt size (from a north-mini replay that DID complete): 67,008 input tokens, 1,714 output.
+Cost of one review call at hosted rates ($0.448 / $1.408 / $0.0832 per Mtok in/out/cache-read): cold
+~$0.032, cached ~$0.008 (cache-read cuts the input ~5.4x). A full round is ~1 cold + 3 cached ~$0.056;
+a 3-4 round epic review ~$0.10-0.14 if the cached SKILL/PRD/PRDR prefix survives the spec revisions.
+
+Second local model tried against the identical prompt (`north-mini-code-1.0:mlx-mxfp8`): it DID
+complete, in 419s (~7 min), but 321s of that was prompt-eval of the 67K-token context (output was only
+79s / 1714 tokens). So the ~293KB `SKILL.md` context, not the model, is the ceiling: even the smaller
+model spends 5+ minutes just ingesting it, which at 4 lenses x 3-4 rounds is impractical. Worse, the
+oversized context degrades review QUALITY: north-mini's top "critical" objected to faff's own first-run
+/ gateway-load onboarding semantics (text from the injected `SKILL.md`), not to the link-shortener spec
+under review, the reviewer could not tell the faff manual from the spec. This is independent
+confirmation that trimming the reviewer context is the highest-value fix, for latency, cost, AND the
+signal-to-noise of the verdict.
+Root cause pinned: the spec-review slot injects `--context plugin/skills/faff/SKILL.md` into every
+lens (`faffter-dark-spec-review/SKILL.md` line 84). That gateway manual is 261,739 bytes, 86% of the
+whole prompt; the actual review material (spec 27,907 + PRD 3,561 + PRDR 2,394 + lens brief 2,013) is
+only ~36KB. A one-shot refutation does not need faff's internal rulebook, and injecting it is what
+caused every observed failure: qwen 27B timed out ingesting it, north-mini spent 5 min on prompt-eval
+and refuted faff's own onboarding text, and qwen3-coder silently truncated to its 16K context window
+and emitted the WRONG faff contract (a prdr-yagni admit instead of an architectural refutation).
+
+Proven fix: re-running the identical architectural request against qwen 27B with the faff `SKILL.md`
+dropped from context (prompt 67K -> 8.3K tokens) turned a 900s timeout into a clean completion in
+137s, returning an on-point `## Refutation — architectural / No architectural objection` about the
+actual spec. Cost per call fell from ~$0.032/$0.008 (cold/cached) to ~$0.0037/$0.0007. One change fixes
+latency, cost, truncation, and signal-to-noise together.
+Fix (do this first): remove `--context plugin/skills/faff/SKILL.md` from the `LensRequest` argv in
+`faffter-dark-spec-review/SKILL.md` (and the equivalent in `faffter-dark-adversarial-review`). A lens
+should receive only the spec (`--diff`), the PRD/PRDR and any repo files the spec names (`--context`),
+and its lens brief (`--system`). Second, independently: give the review chain a capable primary that
+is not `gemini-3.5-flash-lite`; if a local MLX backend is kept, route it non-streaming (its buffered
+responses break the streaming idle-timeout).
+
+### Finding 11 — the spec-review convergence loop has an unstated dependency on reviewer stability that the fallback-chain design can silently violate
+
+Status: reasoned from the loop mechanics + the third drain's per-round backend records.
+The prep<->review loop revises a spec across rounds and decides whether to grant another round via the
+Finding 6 convergence signal (`spec-review-convergence.js`): grant iff the total objection count is
+**strictly decreasing** round-on-round, the latest round is blocker-free, and **no new lens starts
+objecting** (`no_churn`). Every one of those signals assumes the SAME reviewer is judging across
+rounds. The revise loop is "reviewer objects -> author fixes -> reviewer confirms/narrows"; a
+different model in a later round does not confirm the prior round's fixes, it raises its own fresh
+critique, which spikes the count and lights up lenses that were quiet before. The convergence detector
+reads that as churn / non-convergence and forces the loop-cap park. Swapping reviewers mid-loop almost
+guarantees the gate never clears.
+
+The hazard is already latent in the design: the adversarial slot resolves a **fallback chain** and
+re-runs `faff adversarial-backends` **per round** (the third drain left distinct `round-2-backends.json`
+/ `round-3-backends-served.json`), and nothing pins the round-1 *serving* backend for later rounds. So
+a **flapping primary** (a 429 or timeout on round 2 but not round 1) silently drifts the serving
+reviewer — round 1 primary, round 2 fallback, round 3 primary again — and each drift resets the
+objection baseline and breaks convergence. This is the same instability class as Finding 2, now shown
+to also poison the loop's ability to converge, not just a single round's verdict.
+Implication for the reviewer choice: the primary must be reliable enough to serve **every round of a
+loop** without dropping to a fallback, not merely good per call. That disqualifies the flaky local MLX
+path (unpredictable timeouts drop it to a fallback mid-loop) and argues for a reliable hosted primary,
+or at minimum **pinning the round-1 serving backend for the duration of a spec's review loop** (the
+slot already records "backends-served", so the hook exists). Keep the same reviewer across a spec's
+retry rounds; treat "won't reliably serve all rounds" as disqualifying for the primary slot.
+
 ## Environment note
 
 On the first drain the cage session model was `claude-sonnet-5`, not Opus as `RUN-L4.md` assumes

@@ -38,13 +38,13 @@ budget:
 # faff-root's own currently-served model ids. ollama-local is keyless (no .env.claude-box key
 # needed) — its tailnet host is reachable from an in-cage SUT (operator has run this for months).
 backends:
-  nvidia-glm:
+  nvidia-glm-free:
       provider: nvidia
       model: z-ai/glm-5.2
       host: https://integrate.api.nvidia.com/v1
       api_key_env: NVIDIA_API_KEY # confirmed set in env (name only; never the key itself)
       #timeout: 480
-  gemini-gemma:
+  gemini-gemma-free:
       provider: gemini
       model: models/gemma-4-31b-it # /v1beta/openai lists ids models/-prefixed; the served-check is exact-match
       host: https://generativelanguage.googleapis.com/v1beta/openai
@@ -65,12 +65,36 @@ backends:
   studio-north-code-mini:
       provider: ollama
       model: north-mini-code-1.0:mlx-mxfp8
-      host: https://studio.longhair-escalator.ts.net:11434
+      host: http://studio.longhair-escalator.ts.net:11434
       #timeout: 480
   studio-qwen:
       provider: ollama
       model: qwen3.8:27b-mlx
-      host: https://studio.longhair-escalator.ts.net:11434
+      host: http://studio.longhair-escalator.ts.net:11434
+      #timeout: 480
+  openrouter-glm-free:
+      provider: openai                       # OpenRouter is OpenAI-compatible
+      model: z-ai/glm-5.2:free
+      host: https://openrouter.ai/api/v1
+      api_key_env: OPENROUTER_API_KEY
+      #timeout: 480
+  openrouter-glm-paid:
+      provider: openai                       # OpenRouter is OpenAI-compatible
+      model: z-ai/glm-5.2:free
+      host: https://openrouter.ai/api/v1
+      api_key_env: OPENROUTER_API_KEY
+      #timeout: 480
+  openrouter-nemotron-free:
+      provider: openai                       # OpenRouter is OpenAI-compatible
+      model: nvidia/nemotron-3-ultra-550b-a55b:free
+      host: https://openrouter.ai/api/v1
+      api_key_env: OPENROUTER_API_KEY
+      #timeout: 480
+  openrouter-north-code-mini-free:
+      provider: openai                       # OpenRouter is OpenAI-compatible
+      model: cohere/north-mini-code:free
+      host: https://openrouter.ai/api/v1
+      api_key_env: OPENROUTER_API_KEY
       #timeout: 480
 
 # faffter-dark: adversarial `review`/`spec_review` slots' reference list — points at the named
@@ -94,22 +118,17 @@ adversarial:
   timeout: 900     # per-attempt stream deadline (s); default 120. spec_review's only clock. 6x-retry worst case (5400s) stays under the 7200s heartbeat window.
   deadline: 3600   # code_review total wall-clock (s), sliced per backend (3600/3 = 1200s > timeout, so no clamp); default 480. IGNORED by spec_review.
   refs:
-    #- nvidia-glm
     - studio-qwen
-    #- studio-north-code-mini
-    - gemini-gemma
-    - gemini-paid
-  spec_review:
-    refs:
-      #- nvidia-glm
-      - studio-qwen
-      #- studio-north-code-mini
-      - gemini-gemma
-      - gemini-paid
+    - openrouter-glm-free
+    - nvidia-glm-free
+    - studio-north-code-mini
+    - gemini-gemma-free
+    - openrouter-nemotron-free
   code_review:
     refs:
-      #- nvidia-glm
-      # - studio-qwen
+      - openrouter-north-code-mini-free
       - studio-north-code-mini
-      - gemini-gemma
-      - gemini-paid
+      - studio-qwen
+
+sentry:
+  stall_window_seconds: 7200
