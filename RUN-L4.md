@@ -27,7 +27,12 @@ adversarial engines are direct-API, not MCP, so they are unaffected either way.)
 engines (keys forwarded via `.env.claude-box`). `models:` is unset, so every stage runs on the
 session model (Opus in the cage), a strong default; add a `models:` map only to route stages
 elsewhere. `FAFF_RUN_DIR` is in `CLAUDE_BOX_EXTRA_VARS` so the drain adopts the armed L4 ledger (the
-fix for the earlier L3 degrade; the mint always armed 8/8).
+fix for the earlier L3 degrade; the mint always armed 8/8). `FAFF_RUN_HEARTBEAT_STALE_SECS=7200` is
+forwarded too: a long plot/prep producer subagent does not tick the parent run heartbeat, so under
+the larger adversarial deadlines (`adversarial.timeout: 600`, multi-round via the convergence yield)
+a healthy producer can age the heartbeat past the 900s default and trip a false-positive sentry
+abort (the open half of P1-RUN-FINDINGS Finding 7). The 2h window clears the worst producer runtime;
+the token ceiling remains the runaway backstop.
 
 ## The run — preflight, mint, drain
 

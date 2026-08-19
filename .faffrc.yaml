@@ -79,9 +79,37 @@ backends:
 # `faffter_dark.adversarial.refs` nesting is retired; a stale local `faff config check` still warns
 # on the flat form).
 adversarial:
+  # Larger deadline for the adversarial reviews. The local studio-qwen primary is slower than a
+  # hosted API, and the default 120s per-attempt clock abandons a slow-but-working generation to a
+  # weaker fallback (the round-3 degrade that helped park the last drain).
+  #
+  # The two review slots treat these knobs DIFFERENTLY (traced from their SKILL.md call sites):
+  #   - spec_review (faffter-dark-spec-review) passes ONLY `--timeout`. It sends no `--deadline`, so
+  #     `adversarial.deadline` below has NO effect on the spec review. `timeout` is its only clock,
+  #     and there is no total wall-clock cap: its worst case is per-attempt x retries x lenses.
+  #   - code_review (faffter-dark-adversarial-review) passes BOTH `--timeout` and `--deadline`. The
+  #     deadline is a total wall-clock budget, GLOBAL (not per-consumer) and SLICED per backend
+  #     (deadline / remaining-backends); each attempt is clamped to min(timeout, slice-now).
+  # Resolution for both: timeout = adversarial.<slot>.timeout || adversarial.timeout || 120.
+  timeout: 900     # per-attempt stream deadline (s); default 120. spec_review's only clock. 6x-retry worst case (5400s) stays under the 7200s heartbeat window.
+  deadline: 3600   # code_review total wall-clock (s), sliced per backend (3600/3 = 1200s > timeout, so no clamp); default 480. IGNORED by spec_review.
   refs:
     #- nvidia-glm
     - studio-qwen
     #- studio-north-code-mini
     - gemini-gemma
     - gemini-paid
+  spec_review:
+    refs:
+      #- nvidia-glm
+      - studio-qwen
+      #- studio-north-code-mini
+      - gemini-gemma
+      - gemini-paid
+  code_review:
+    refs:
+      #- nvidia-glm
+      # - studio-qwen
+      - studio-north-code-mini
+      - gemini-gemma
+      - gemini-paid
