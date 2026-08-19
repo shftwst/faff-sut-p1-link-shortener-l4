@@ -85,3 +85,8 @@ reports false). Pure CLI, no cage:
 - `FAFF_INTEGRITY_BOUNDARY` stays unset: at `--check` that is an advisory degrade, not a refusal
   (FAFF-525). Do not fabricate one.
 - Inside the cage, `faff env` uses claude-box's nested rootless docker engine, not host Colima.
+- `slots.transport` is intentionally unset: the default occupant `faffter-noon-transport-private-network`
+  is zero-config and resolves the evaluator's base host from the runtime provision context. Under the
+  cage's nested rootless docker the topology is `dind-in-cage`, so it rebases onto a shared
+  user-defined docker network (not host-gateway, which does not route under rootless) and tears it
+  down itself. `lights-out --check` does not gate on transport; this is not a gap.
