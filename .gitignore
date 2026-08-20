@@ -4,6 +4,10 @@ dist/
 .env.claude-box
 .faffrc.local.yaml
 
+# Local-development secrets: never commit. The placeholder .env.example is committed.
+.env
+!.env.example
+
 # faff local artifacts (added by `faff gitignore-ensure`)
 .faffrc
 .faffrc.yml

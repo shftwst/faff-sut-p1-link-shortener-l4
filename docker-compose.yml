@@ -1,0 +1,58 @@
+name: link-shortener
+
+services:
+  datastore:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?POSTGRES_SUPERUSER_PASSWORD must be set (see .env.example)}
+      POSTGRES_DB: ${POSTGRES_DB:-linkshortener}
+      # Consumed by the init script to create the two least-privilege roles.
+      MIGRATOR_PASSWORD: ${MIGRATOR_PASSWORD:?MIGRATOR_PASSWORD must be set (see .env.example)}
+      APP_PASSWORD: ${APP_PASSWORD:?APP_PASSWORD must be set (see .env.example)}
+    volumes:
+      # Named volume backing the data directory: persistence across restarts.
+      - pgdata:/var/lib/postgresql/data
+      # Role-provisioning init scripts (run once, on an empty data dir).
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # -h 127.0.0.1 forces a TCP check, so this only reports healthy AFTER
+      # initdb + the init scripts finish and the real server accepts TCP (the
+      # temporary bootstrap server listens on the socket only). That means the
+      # migrator/app roles already exist by the time api start is gated open.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U \"${POSTGRES_SUPERUSER:-postgres}\" -d \"${POSTGRES_DB:-linkshortener}\""]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    # Bounded restart, not `always`: a persistent fault surfaces as a stopped
+    # container rather than an infinite tight crash-loop.
+    restart: "on-failure:5"
+
+  api:
+    build:
+      context: ./api
+    environment:
+      API_PORT: "8080"
+      # Startup migrations use the DDL-holding migration role.
+      MIGRATION_DATABASE_URL: postgres://migrator:${MIGRATOR_PASSWORD}@datastore:5432/${POSTGRES_DB:-linkshortener}?sslmode=disable
+      # Request serving uses the least-privilege runtime role (no DDL).
+      RUNTIME_DATABASE_URL: postgres://app:${APP_PASSWORD}@datastore:5432/${POSTGRES_DB:-linkshortener}?sslmode=disable
+    depends_on:
+      datastore:
+        condition: service_healthy
+    ports:
+      - "${API_PORT:-8080}:8080"
+    healthcheck:
+      # The binary probes its own /healthz; the distroless image has no curl.
+      test: ["CMD", "/api", "healthcheck"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+      start_period: 3s
+    # Bounded restart: a persistent migration failure ends as a stopped,
+    # unhealthy container rather than an infinite crash-loop.
+    restart: "on-failure:5"
+
+volumes:
+  pgdata:

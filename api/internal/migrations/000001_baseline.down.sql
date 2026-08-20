@@ -1,0 +1,2 @@
+-- Down migration for the baseline (gk-20260819-wng8an).
+-- The baseline creates no schema, so its rollback is a no-op.
