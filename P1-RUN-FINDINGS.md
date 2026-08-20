@@ -350,6 +350,54 @@ or at minimum **pinning the round-1 serving backend for the duration of a spec's
 slot already records "backends-served", so the hook exists). Keep the same reviewer across a spec's
 retry rounds; treat "won't reliably serve all rounds" as disqualifying for the primary slot.
 
+## Fourth drain — 2026-08-20 (Opus, L4 resume), first build reached; blocked only at merge
+
+Ledger `run-20260819-142731-lights-out`, **resumed** (epoch 1) from the third drain's
+`aborted-resumable` state via `faff lights-out --resume` inside the cage (the resume, like the mint,
+is a cage operation — running it on the host refuses on container-check / budget-metering, which are
+host artefacts, not real failures). This is the first drain to reach a build, and it validated the
+re-synced tool fixes end to end. ~85 min, $35, ~9.25M cache-read tokens. Outcome
+`all-remaining-parked`: 0 shipped, 1 parked (root epic at merge), 4 blocked (linear chain). Clean
+terminal, owner `done`, runcheck clean.
+
+### What the resume proved (the fixes work)
+
+- **Finding 1 resolved.** No turn-ending stall this time; the run drove to a clean terminal and
+  reported its blocker. The new `faff inflightcheck` Stop hook (refuses a turn-end with a dispatch in
+  flight) and the review-outage hold-and-resume path did their job.
+- **Findings 6 / 10 resolved — the spec-review gate that parked every prior run cleared.** With the
+  faff `SKILL.md` no longer injected as reviewer context (the P0 fix, now live in the cage), round 1
+  raised *grounded* objections about the actual spec (stack over-specification, DSN redaction, a
+  structural-vs-functional persistence oracle), the drain hardened the spec in place, and **round 2
+  returned `approve` on the full four-lens panel**. Grounded objections, real convergence, in two
+  rounds.
+- **Finding 11 active.** The round-1 reviewer pin (`spec-review-pin --capture`) held the reviewer for
+  round 2.
+- **Finding 7 held.** `sentry.stall_window_secs: 7200` prevented the false abort — the drain itself
+  noted the epoch-0 abort had been the old 900s window, and epoch 1 with the 2h window did not trip.
+- **The build succeeded and the env -> transport -> evaluate chain fired for the first time.** A Go
+  1.23 + Postgres 16 + docker-compose walking skeleton, CI green, adversarial code review pass, and a
+  code-blind holdout `meets-spec 7/7` over a real private-network evaluator container (see
+  `HOLDOUT-PROOF.md`). Branch `gk-20260819-wng8an-arch-compose-skeleton`, 6 commits, unmerged.
+
+### Where it stopped — the new blocker
+
+The build passed every substantive L4 gate but `faff merge-gate --local --level L4` refused on the
+FAFF-325 corrective-integrity leg: unset `FAFF_INTEGRITY_BOUNDARY`, `/proc/1/environ` unreadable. The
+mint / `--check` path treats this as an advisory degrade (FAFF-525; RUN-L4.md says do not fabricate
+one) but the merge gate is fail-closed, so a runbook-correct run builds and then cannot ship. Recorded
+as the top P0 in `FAFF-ISSUES.md`. Because the epics are a linear chain, this single gate blocks all
+four downstream epics too.
+
+### Observation — the intended primary failed; the review ran on fallbacks
+
+`glm-5.2` (nvidia, the calibrated primary the backend eval recommended) served **zero** spec-review
+lenses: HTTP 429 on some, HTTP 400 "DEGRADED function cannot be invoked" on others. The review ran on
+`gemma-4-31b-it` + `gemini-3.5-flash-lite`, and the pin locked onto gemma. This is Finding 2 recurring
+on the *paid* tier. It did not derail the run — with the clean context the fallbacks produced a
+calibrated, grounded review that still converged to approve — but the reliable primary was not
+actually available, so cross-round stability rested on the pin rather than on a healthy chain.
+
 ## Environment note
 
 On the first drain the cage session model was `claude-sonnet-5`, not Opus as `RUN-L4.md` assumes
