@@ -12,10 +12,20 @@ All evidence is drawn from the run's `run.log` transcript and the on-disk ledger
 
 ## The claim
 
-The holdout was NOT the builder's own `scripts/smoke.sh` self-check. It was an independent, code-blind
-evaluation: the orchestrator stood the service up, the transport slot resolved private-network
-reachability, and a separate evaluator container exercised the acceptance scenarios against the running
-service by network endpoint — never seeing the source.
+The holdout was NOT the builder's own `scripts/smoke.sh` self-check, and it did NOT run any
+builder-supplied test. It was an independent, code-blind evaluation: the orchestrator stood the service
+up, the transport slot resolved private-network reachability, and a separate evaluator **derived what
+to test from the spec's DoD and exercised those criteria itself** against the running service by
+network endpoint — never seeing the source.
+
+The evaluator's trust model (from `faffter-noon-evaluate`): it is given the spec + a running env and
+**never the diff, the codebase, the build history, or the builder's own test suite** — being handed
+any of these breaks the lane invariant, and `holdout.json`'s `code_blind: true` is true *only because*
+none of them was an input. It runs `faff dod classify --spec <spec> --json` to split the Done-criteria
+into born-verifiable (`scenario`/`assertion`) vs `prose`, then authors and drives its own exercises of
+the born-verifiable ones from the outside. `scripts/smoke.sh` is the *builder's* separate in-worktree
+self-check (committed on the branch); it played no part in the holdout and could not have without
+voiding `code_blind`.
 
 ## Stage-by-stage evidence
 
