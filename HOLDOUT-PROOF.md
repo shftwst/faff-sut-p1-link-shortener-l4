@@ -10,6 +10,26 @@ builder marking its own homework.
 All evidence is drawn from the run's `run.log` transcript and the on-disk ledger artifacts under
 `.faff/runs/run-20260819-142731-lights-out/gk-20260819-wng8an/`.
 
+## Two axes of "holdout" — what this proves and what it does not
+
+faff has two independent withholding axes; only the first is proven here:
+
+1. **Code-blind (code withheld from the evaluator).** The evaluator is given the spec + a running env
+   and never the diff, codebase, build history, or the builder's test suite. `holdout.json`'s
+   `code_blind: true` is a structural guarantee of this. **This is what this document proves.**
+2. **Scenario-holdout (criteria withheld from the builder).** A spec producer may mark individual
+   criteria `holdout: true`, hiding them from the builder's view so the builder cannot teach-to-the-
+   test; the evaluator judges the full set (withheld + visible). This is the ML sense of "holdout".
+   **This document does NOT establish that any criterion was withheld for epic 1.** The builder-visible
+   spec carries no `holdout: true` marker (but withheld criteria are stripped from that view, so its
+   absence proves nothing), and `holdout.json` does not distinguish withheld from visible criteria by
+   design. For this skeleton epic the seven criteria are the plainly-visible DoD (healthz, topology,
+   roles, config), so it is most likely code-blind acceptance testing of visible criteria, not a
+   withheld-scenario holdout. Confirming the withholding axis would need the evaluator/producer copy of
+   the spec, which is not in the branch.
+
+So "holdout" below means faff's **code-blind judge**, not a proven withheld-scenario set.
+
 ## The claim
 
 The holdout was NOT the builder's own `scripts/smoke.sh` self-check, and it did NOT run any
