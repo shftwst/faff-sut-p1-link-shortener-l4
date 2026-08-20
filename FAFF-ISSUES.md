@@ -7,6 +7,39 @@ tool changes.
 
 ---
 
+## P0 — `FAFF_INTEGRITY_BOUNDARY` is advisory at mint but fail-closed at merge, so a runbook-correct L4 run builds but cannot ship
+
+Surfaced by the fourth drain (resume of `run-20260819-142731-lights-out`), which is the first to reach
+a build. The root epic passed every substantive L4 gate — CI green (`gofmt`/`go vet`/`go test`),
+adversarial code review **pass**, code-blind holdout **meets-spec 7/7** over the real env -> transport
+-> evaluate chain — and then **could not merge**. `faff merge-gate --local --level L4` refused on the
+**FAFF-325 corrective-integrity leg**: the cage has no pid-1 `FAFF_INTEGRITY_BOUNDARY` declaration and
+`/proc/1/environ` is unreadable (permission).
+
+The inconsistency is the bug, not the missing boundary:
+- The **mint / `--check` path** treats an unset `FAFF_INTEGRITY_BOUNDARY` as an **advisory degrade**
+  (FAFF-525), proceeding on the FAFF-518 digest-custody floor (unconditional per L4 run, FAFF-520
+  obligation 5). `RUN-L4.md` documents this and explicitly says *"do not fabricate one."*
+- The **merge-gate FAFF-325 leg** does **not** accept the digest-custody floor as an alternative
+  basis — it is **fail-closed**.
+
+So a run minted *exactly per the runbook* arms 8/8, plans, preps, passes spec-review, builds, passes
+review and holdout — then hits a wall it could never have satisfied, and the operator only discovers
+this **after** an 85-minute, $35 build. Because the epic chain is linear, this single gate also blocks
+the remaining four epics: the whole product is unshippable on the documented configuration.
+
+Fix (align the two gates): either the merge-gate FAFF-325 leg accepts the same digest-custody floor
+the mint path proceeds on (advisory-consistent), OR the mint / `--check` preflight fail-closes on the
+identical condition so the operator learns at mint time (before spending a build) rather than at merge.
+A gate that hard-blocks at merge must be a hard-block (or at minimum a loud, named hard-block-preview)
+at preflight — silently letting a structurally-unmergeable run build to completion is the core defect.
+Operator-side remedy in the meantime (from the drain's own note): re-launch the cage with the
+corrective-integrity dirs read-only-mounted and `FAFF_INTEGRITY_BOUNDARY` declared in pid-1 (FAFF-517),
+then re-invoke graft — the branch resumes straight at the merge gate (build/review/holdout all cached).
+
+Ref: P1-RUN-FINDINGS (fourth drain), `run-20260819-142731-lights-out` graft.md + park.md; branch
+`gk-20260819-wng8an-arch-compose-skeleton` (6 commits, ready to merge).
+
 ## P0 — Spec-review injects the entire faff `SKILL.md` as reviewer context
 
 `faffter-dark-spec-review/SKILL.md` (line 84) passes `--context plugin/skills/faff/SKILL.md` to every
