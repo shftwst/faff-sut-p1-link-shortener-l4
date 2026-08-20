@@ -1,0 +1,1 @@
+{"schema":2,"run_id":"run-20260819-142731-lights-out","seq":0,"ts":"2026-08-20T06:22:14.379Z","kind_of_entry":"declare","issue":"gk-20260819-wng8an","step":"merge","effect":{"kind":"merge","target":"local:main","reversible":true},"prev":"a5a2bd06c76b7c390eadb1d6e65575d08685a79efc2ca88320e2e2504cbbd212"}
