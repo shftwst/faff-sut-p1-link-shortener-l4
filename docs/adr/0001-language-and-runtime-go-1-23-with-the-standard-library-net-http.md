@@ -1,6 +1,6 @@
 # ADR 0001 — Language and runtime: Go 1.23 with the standard library net/http
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Provenance:** loop
 - **Date:** 2026-08-20
 - **Issue:** gk-20260819-wng8an

@@ -1,6 +1,6 @@
 # ADR 0002 — Datastore: PostgreSQL 16 on a persistent named volume via pgx
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Provenance:** loop
 - **Date:** 2026-08-20
 - **Issue:** gk-20260819-wng8an

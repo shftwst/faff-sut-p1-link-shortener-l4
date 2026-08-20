@@ -1,6 +1,6 @@
 # ADR 0004 — Configuration from the environment (12-factor)
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Provenance:** loop
 - **Date:** 2026-08-20
 - **Issue:** gk-20260819-wng8an

@@ -1,6 +1,6 @@
 # ADR 0003 — Schema migration: versioned SQL migrations applied at startup
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Provenance:** loop
 - **Date:** 2026-08-20
 - **Issue:** gk-20260819-wng8an

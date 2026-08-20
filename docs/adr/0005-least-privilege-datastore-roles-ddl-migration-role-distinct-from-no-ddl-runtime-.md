@@ -1,6 +1,6 @@
 # ADR 0005 — Least-privilege datastore roles: DDL migration role distinct from no-DDL runtime role
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Provenance:** loop
 - **Date:** 2026-08-20
 - **Issue:** gk-20260819-wng8an
