@@ -21,7 +21,7 @@
     "holdout": true,
     "container": true
   },
-  "banner": "faff lights-out \u2014 L4 (preview) run banner\n  level: L4 (preview)   container: contained   convergence: forced\n  guardrails (8):\n    \u25cf admissibility  reachable:live      enforced       (faff admissible --lights-out)\n    \u25cf spec_review    reachable:live      enforced       (faff contract spec-review-verdict)\n    \u25cf terminating    reachable:live      enforced       (faff run-done)\n    \u25cf budget         reachable:live      enforced       (faff budget check)\n    \u25cf observability  reachable:live      enforced       (faff events)\n    \u25cf kill_switch    reachable:live      enforced       (faff sentry check)\n    \u25cf holdout        reachable:live      enforced       (faff holdout / faff prdr coverage)\n    \u25cf container      reachable:live      enforced       (faff container-check)\n  floor: no-execute \u2713 static  \u00b7  worktree-isolation \u2713 checked  \u00b7  autonomous-contract \u2713 static\n  status: ARMED \u2014 8/8 enforced\n  degraded (proceeding):\n    \u26a0 corrective-integrity: no FAFF_INTEGRITY_BOUNDARY declaration in pid-1 environ \u2014 proceeding on the FAFF-518 digest custody floor (unconditional per L4 run, FAFF-520 obligation 5). For the stronger mount-asserted basis, compose the value with `faff integrity-boundary` once the cage read-only-mounts the integrity dirs (FAFF-517)",
+  "banner": "faff lights-out — L4 (preview) run banner\n  level: L4 (preview)   container: contained   convergence: forced\n  guardrails (8):\n    ● admissibility  reachable:live      enforced       (faff admissible --lights-out)\n    ● spec_review    reachable:live      enforced       (faff contract spec-review-verdict)\n    ● terminating    reachable:live      enforced       (faff run-done)\n    ● budget         reachable:live      enforced       (faff budget check)\n    ● observability  reachable:live      enforced       (faff events)\n    ● kill_switch    reachable:live      enforced       (faff sentry check)\n    ● holdout        reachable:live      enforced       (faff holdout / faff prdr coverage)\n    ● container      reachable:live      enforced       (faff container-check)\n  floor: no-execute ✓ static  ·  worktree-isolation ✓ checked  ·  autonomous-contract ✓ static\n  status: ARMED — 8/8 enforced\n  degraded (proceeding):\n    ⚠ corrective-integrity: no FAFF_INTEGRITY_BOUNDARY declaration in pid-1 environ — proceeding on the FAFF-518 digest custody floor (unconditional per L4 run, FAFF-520 obligation 5). For the stronger mount-asserted basis, compose the value with `faff integrity-boundary` once the cage read-only-mounts the integrity dirs (FAFF-517)",
   "budget": {
     "envelope": {
       "ceilings": {
@@ -53,10 +53,10 @@
       "degraded": false
     },
     "tokens_at_last_event": {
-      "input": 374,
-      "output": 313851,
-      "cache_write": 930002,
-      "cache_read": 40103219
+      "input": 344,
+      "output": 317291,
+      "cache_write": 765537,
+      "cache_read": 29674477
     },
     "sessions": [
       {
@@ -94,7 +94,8 @@
         "closed_at": null,
         "close_source": null
       }
-    ]
+    ],
+    "measure_root": "/Users/shftwst/workspace/shftwst/faff-p1-link-shortener-l4"
   },
   "budget_ceiling": {
     "until": null,
@@ -124,15 +125,17 @@
     "gk-20260819-wng8an"
   ],
   "outcomes": {
-    "gk-20260819-wng8an": "parked"
+    "gk-20260819-wng8an": "shipped"
   },
   "owner": {
     "status": "done",
-    "epoch": 1,
-    "session_id": null,
-    "pid": 570,
-    "started_at": "2026-08-20T05:04:40.093Z",
-    "last_heartbeat": "2026-08-20T05:04:40.093Z"
+    "epoch": 2,
+    "session_id": "run-20260819-142731-lights-out",
+    "pid": null,
+    "started_at": "2026-08-20T22:05:58.702Z",
+    "last_heartbeat": "2026-08-20T23:34:49.122Z",
+    "harness": "claude-code",
+    "model": "unknown"
   },
   "owner_history": [
     {
@@ -141,6 +144,14 @@
       "pid": 562,
       "started_at": "2026-08-19T14:27:31.285Z",
       "last_heartbeat": "2026-08-19T14:27:31.285Z"
+    },
+    {
+      "status": "done",
+      "epoch": 1,
+      "session_id": null,
+      "pid": 570,
+      "started_at": "2026-08-20T05:04:40.093Z",
+      "last_heartbeat": "2026-08-20T05:04:40.093Z"
     }
   ],
   "abort_history": [
@@ -165,27 +176,34 @@
   ],
   "outcome_details": {
     "gk-20260819-wng8an": {
-      "phase": "merge",
-      "built": true,
-      "branch": "gk-20260819-wng8an-arch-compose-skeleton",
-      "head_sha": "a57b3fe8adf837f6e2c9e6d35ed5441df1c4c8f1",
-      "ready_to_merge": true,
-      "floor_substantive": {
-        "ac_verified": true,
-        "quality_gates": "green",
+      "outcome": "shipped",
+      "merged": true,
+      "merge_head_sha": "2e1647b6defc0d784d165307e110242cfee1e9c5",
+      "integrity_basis": "custody-trusted",
+      "custody_verdict": true,
+      "gates": {
+        "ac": "verified",
+        "quality": "pass",
         "adversarial_review": "pass",
         "holdout": "meets-spec",
-        "ci_state": "ci-green"
+        "ci": "ci-green",
+        "post_merge": "verified-ok"
       },
-      "merge": {
-        "executed": false,
-        "verdict": "refuse",
-        "blocker": "corrective-artifact integrity unasserted at L4 (FAFF-325)",
-        "reason": "cage pid-1 FAFF_INTEGRITY_BOUNDARY absent and /proc/1/environ unreadable; mint treats this as advisory-degrade (FAFF-525) but merge-gate FAFF-325 leg fail-closes"
-      },
-      "root_cause_class": "cage-integrity-attestation-gap",
-      "remedy": "re-launch L4 cage with FAFF_INTEGRITY_BOUNDARY declared in pid-1 + integrity dirs read-only-mounted (FAFF-517), then re-invoke graft (resumes at merge gate on cached build)"
+      "adversarial_backends_served": [
+        "nvidia/z-ai/glm-5.2"
+      ],
+      "note": "epoch-2: FAFF-892 digest-custody grant cleared the L4 merge floor that parked epochs 0-1 (4 prior drains). Rebased onto main, custody-verdict sha daf1ddce threaded to merge-gate -> custody-trusted -> ff merge f780c4b->2e1647b.",
+      "epoch": 2
     }
   },
-  "stop_reason": "all-remaining-parked"
+  "stop_reason": "product-incomplete",
+  "park_records": [
+    {
+      "issue_id": "gk-20260819-weudrt",
+      "root_cause_class": "reviewer-transport-outage",
+      "phase": "spec-review",
+      "timestamp": "2026-08-20T23:31:00Z"
+    }
+  ],
+  "discovered_scope_filed": 0
 }
