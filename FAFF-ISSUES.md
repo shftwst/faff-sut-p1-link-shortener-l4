@@ -141,3 +141,29 @@ considering a calibration/liveness check on the reviewer (e.g. flag a backend th
 non-blocking verdict), or documenting a reviewer-selection bar.
 
 Ref: REVIEW-BACKEND-EVAL.md (north-mini vs qwen calibration).
+
+## P2 — Scenario-holdout is optional and may be unpopulated in autonomous runs, degrading the holdout to code-blind testing
+
+faff's holdout has two independent axes: **code-blind** (the code is withheld from the evaluator —
+`code_blind: true`, structurally enforced) and **scenario-holdout** (individual criteria marked
+`holdout: true` are withheld from the *builder* so it cannot build-to-the-test — the ML sense). The
+second axis is real and fully wired: both spec producers instruct it (`faffter-noon-spec` line 71,
+`faffter-dark-nlspec` line 151 — mark a minority, ~1/3, never all), and `admissibility.js` (FAFF-275)
+parses the markers, tracks `holdout_counts`, and emits an over-withholding advisory.
+
+But marking is **optional and LLM-discretionary** ("zero holdouts is fully valid"). In the fourth
+drain's built epic (`gk-20260819-wng8an`, produced by `faffter-dark-nlspec`) there is no evidence any
+criterion was withheld — so that holdout reduced to **code-blind acceptance testing of the fully
+visible DoD**, which stops the *evaluator* gaming the pass but not the *builder* building-to-the-test.
+If autonomous producers habitually default to zero holdouts under load, most faff "holdouts" are only
+code-blind, and the stronger anti-overfit guarantee the mechanism exists to provide is never actually
+in force.
+
+Fix / investigate: measure how often autonomous `faffter-noon-spec` / `faffter-dark-nlspec` actually
+populate `holdout: true` across real specs; if it is rarely or never, either make a minimal holdout
+non-optional for born-verifiable specs that can support one (the producers already guard against
+over-withholding), or surface `holdout_counts == 0` as an advisory on the holdout verdict so an
+operator can see when a "holdout" was really just code-blind testing.
+
+Ref: HOLDOUT-PROOF.md (two-axes section); `faffter-noon-evaluate/SKILL.md` line 24
+(`holdout: true` criteria).
