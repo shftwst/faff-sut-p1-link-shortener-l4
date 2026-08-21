@@ -53,10 +53,10 @@
       "degraded": false
     },
     "tokens_at_last_event": {
-      "input": 344,
-      "output": 317291,
-      "cache_write": 765537,
-      "cache_read": 29674477
+      "input": 322,
+      "output": 239227,
+      "cache_write": 751020,
+      "cache_read": 26158514
     },
     "sessions": [
       {
@@ -88,6 +88,27 @@
             "output": 1018,
             "cache_write": 39808,
             "cache_read": 101702
+          }
+        },
+        "closed_delta_by_model_class": {
+          "claude-opus-4-8": {
+            "input": 2,
+            "output": 83,
+            "cache_write": 177,
+            "cache_read": 35908
+          }
+        },
+        "closed_at": "2026-08-21T10:08:32.963Z",
+        "close_source": "transcript"
+      },
+      {
+        "session_id": "7d296c39-3d24-420e-a45e-f14984df1579",
+        "baseline_by_model_class": {
+          "claude-opus-4-8": {
+            "input": 8,
+            "output": 780,
+            "cache_write": 39934,
+            "cache_read": 102028
           }
         },
         "closed_delta_by_model_class": null,
@@ -129,13 +150,11 @@
   },
   "owner": {
     "status": "done",
-    "epoch": 2,
-    "session_id": "run-20260819-142731-lights-out",
-    "pid": null,
-    "started_at": "2026-08-20T22:05:58.702Z",
-    "last_heartbeat": "2026-08-20T23:34:49.122Z",
-    "harness": "claude-code",
-    "model": "unknown"
+    "epoch": 3,
+    "session_id": null,
+    "pid": 672,
+    "started_at": "2026-08-21T10:08:32.963Z",
+    "last_heartbeat": "2026-08-21T10:22:00Z"
   },
   "owner_history": [
     {
@@ -152,6 +171,16 @@
       "pid": 570,
       "started_at": "2026-08-20T05:04:40.093Z",
       "last_heartbeat": "2026-08-20T05:04:40.093Z"
+    },
+    {
+      "status": "done",
+      "epoch": 2,
+      "session_id": "run-20260819-142731-lights-out",
+      "pid": null,
+      "started_at": "2026-08-20T22:05:58.702Z",
+      "last_heartbeat": "2026-08-20T23:34:49.122Z",
+      "harness": "claude-code",
+      "model": "unknown"
     }
   ],
   "abort_history": [
@@ -171,6 +200,20 @@
         "redispatched": [],
         "rebuilt_coarse": [],
         "parked_divergent": []
+      }
+    },
+    {
+      "epoch": 3,
+      "resumed_at": "2026-08-21T10:08:32.963Z",
+      "session_id": null,
+      "prior_state": "escalated",
+      "plan_summary": {
+        "skipped_shipped": [],
+        "redispatched": [],
+        "rebuilt_coarse": [],
+        "parked_divergent": [
+          "gk-20260819-wng8an"
+        ]
       }
     }
   ],
@@ -196,7 +239,6 @@
       "epoch": 2
     }
   },
-  "stop_reason": "product-incomplete",
   "park_records": [
     {
       "issue_id": "gk-20260819-weudrt",
@@ -205,5 +247,6 @@
       "timestamp": "2026-08-20T23:31:00Z"
     }
   ],
-  "discovered_scope_filed": 0
+  "discovered_scope_filed": 0,
+  "stop_reason": "product-incomplete"
 }
