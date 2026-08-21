@@ -167,3 +167,102 @@ operator can see when a "holdout" was really just code-blind testing.
 
 Ref: HOLDOUT-PROOF.md (two-axes section); `faffter-noon-evaluate/SKILL.md` line 24
 (`holdout: true` criteria).
+
+## P1 — A dead headless-resume claim blocks the next resume for the full heartbeat-staleness window (~2h)
+
+Surfaced on the epoch-4 resume attempt of `run-20260819-142731-lights-out`. A `claude-box -p '... faff
+lights-out --resume ...'` claimed the owner (stamped `owner.status: running`, a fresh `last_heartbeat`,
+and a `run-resume` event at 14:56:10) and then **ended its turn without doing any work** — the headless
+`-p` turn-ending pattern (Finding 1). The events log shows the `run-resume` event and then **35 minutes
+of total silence**: no spec-review files, no further events, no heartbeat ticks. There was no live
+driver. Yet the next `--resume` **refused** with *"the run's owner is running with a fresh heartbeat — a
+second driver would race it"*, because the frozen 14:56 heartbeat had not yet aged past the
+`sentry.stall_window_secs` (7200s / ~2h) staleness window.
+
+So a resume that did nothing leaves the run un-resumable for up to two hours. This is the compound
+consequence of two open findings: Finding 1 leaves a claimed-but-unworked `running` owner, and Finding
+7 (long producers do not tick the parent heartbeat) forces the staleness window to be long, so the
+reclaim window is the **only** recovery path and it is forced to ~2h. Recovered here by hand-editing the
+ledger: `owner.status: running -> aborted-resumable` (which `resume.js` `classifyReEnterable` treats as
+re-enterable regardless of heartbeat).
+
+Fix (best-first): (1) never leave a claimed-but-unworked owner — stamp the owner back to
+`aborted-resumable`/`escalated` on a no-work turn-exit (a `finally`/trap), or wrap the drain in a real
+resume loop instead of a single `-p` shot (the Finding-1 root fix); (2) probe real process/container
+liveness (the owner record carries `pid`) instead of trusting heartbeat age alone, and reclaim a dead
+owner immediately; (3) treat "only event since `run-resume` is the resume itself" as a provably-dead
+claim and reclaim fast; (4) fix Finding 7 so the staleness window can safely shrink to minutes.
+
+Ref: `resume.js` `classifyReEnterable` (:53-63, refuse reason; :225-235 held/dead tests); Finding 1
+(turn-ending), Finding 7 (producer heartbeat); this run's `run-ledger.json` owner block + `events.jsonl`
+(`run-resume` at 14:56:10, silent thereafter).
+
+## P1 — Per-backend `first_byte_timeout` (FAFF-885) is silently dropped on the `refs:` config form
+
+The FAFF-885 per-backend first-byte (TTFT) override is honoured by `review-call.mjs`'s mapper
+(`resolveFirstByteMs(b.first_byte_timeout ...)`) and is listed in `adversarial-backends.js`
+`BACKEND_KEYS`, but the **`refs:`** resolution path strips it. `refs:` resolves through
+`backends.js` `mergeBackendsNamespace -> normalizeBackend`, and `normalizeBackend` rebuilds each backend
+from a **fixed field allowlist** (provider, model, host, api_key_env, seat_token_env, reasoning_off,
+reasoning_effort, timeout, auth, egress) that has **no `first_byte_timeout`**. So a backend referenced by
+name loses the key before it reaches the reviewer; `faff adversarial-backends --consumer spec_review`
+emits the backend without it, and the reviewer falls back to the 60s default. For a local backend whose
+cold prompt-eval alone is ~234s (studio qwen on a ~15K-token review prompt), that guarantees a first-byte
+breach on every fresh spec — the override that exists to prevent exactly this is unreachable via the
+common config form. It survives only the legacy `primary + fallbacks` and inline `adversarial.backends:`
+array forms (both use `pickBackendKeys` directly, bypassing `normalizeBackend`).
+
+Fix: add `first_byte_timeout` to `normalizeBackend`'s allowlist (backends.js), so the key rides through
+the `refs:` namespace the same as `timeout` does. Verified: identical config emits with the key on the
+inline `backends:` form and without it on the `refs:` form.
+
+Ref: `backends.js` `normalizeBackend` (field allowlist), `mergeBackendsNamespace`, `resolveBackendRefs`;
+`adversarial-backends.js` `BACKEND_KEYS` / `pickBackendKeys`; `review-call.mjs` `resolveFirstByteMs` (:1289).
+
+## P2 — `reasoning_off` is inert against an OpenAI-compatible MLX server (wrong template kwarg)
+
+`review-call.mjs`'s openai transport implements `reasoning_off` by sending
+`chat_template_kwargs:{thinking:false}`. Qwen3-family / MLX chat templates gate the think phase on
+**`enable_thinking`**, not `thinking`, so an `mlx_lm`-style OpenAI server ignores the kwarg and keeps
+reasoning **on**. Observed against the studio `:8001` server: with `reasoning_off: true` set, North-Mini
+still ran ~3.8 min and returned **empty** visible content (all output in the dropped reasoning block,
+exit 11), and Qwen3.8-27B returned **non-findings-shaped** output (reasoning bled into the answer, exit
+10) — so the mandatory QA lens still could not obtain a founded verdict. The ollama transport is
+unaffected because it sends ollama's own `think:false`, which that server honours (see working config
+below).
+
+Fix / investigate: send `chat_template_kwargs:{enable_thinking:false}` (or both keys) for the openai
+family when `reasoning_off` is set, or document that OpenAI-compatible reasoning-model servers must be
+started with thinking disabled. Narrow because it only bites reasoning models behind an OpenAI-compat
+local server; hosted non-reasoning models and the ollama path are fine.
+
+Ref: `review-call.mjs` `buildOpenAiPayload` (`reasoningOff -> chat_template_kwargs:{thinking:false}`);
+this session's `:8001` probes (North-Mini exit 11 empty, Qwen3.8 exit 10 malformed, both with
+`reasoning_off: true`).
+
+## Working reviewer config (proven this session)
+
+After the three findings above, the studio local reviewer that clears the mandatory QA lens end to end
+through the real `review-call.mjs` is the **ollama `:11434`** endpoint (not the OpenAI `:8001` one),
+because ollama hard-codes `think:false` (honoured by that server) and the inline `backends:` form carries
+`first_byte_timeout`:
+
+```yaml
+adversarial:
+  timeout: 1200
+  backends:                       # inline form — NOT refs: (refs drops first_byte_timeout, P1 above)
+    - provider: ollama
+      model: qwen3.8:27b-mlx
+      host: http://studio.longhair-escalator.ts.net:11434   # ollama (no /v1, no key)
+      first_byte_timeout: 1200    # cold prompt-eval ~234s; default 60s would fail it over
+```
+
+Result: `review-call.mjs` QA lens on the parked mint spec (`gk-20260819-weudrt`) returned **exit 0** with
+a clean, parseable, calibrated verdict from `ollama/qwen3.8:27b-mlx` (2 major + 2 minor + 1 observation,
+findings-shaped) in **~303s** cold. The single GPU serialises the fan-out, so a full 4-lens round is
+~20 min wall-clock; `first_byte_timeout: 1200` covers the queued lenses (worst queued first byte ~870s).
+The OpenAI `:8001` path is a dead end for reasoning models until the P2 kwarg fix lands or the server is
+started with thinking disabled.
+
+Ref: REVIEW-BACKEND-EVAL.md; this session's `review-call.mjs` runs (`:11434` ollama exit 0 vs `:8001`
+openai exit 4/10/11).
