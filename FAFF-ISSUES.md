@@ -243,6 +243,19 @@ So `reasoning_off` is correct at the transport layer, but its *effect* is model-
 honours `enable_thinking` (qwen) works; one that ignores it and reasons unboundedly (north-mini-code)
 still yields empty content on real prompts.
 
+**Why north-mini specifically (Cohere root cause).** North-Mini-Code is a **Cohere "North"** reasoning
+model. Cohere's reasoning control is **native and different**: `thinking: {"type": "disabled"}` (default
+`"enabled"`), with reasoning unlimited by default (optional `thinking: {"token_budget": N}`) and split into
+`type:"thinking"` vs `type:"text"` blocks (https://docs.cohere.com/v2/docs/reasoning). faff's `enable_thinking`
+is a Qwen kwarg, so it is a no-op for a Cohere model — and the *unlimited default* is exactly why its
+reasoning exhausts `num_predict`. **Tested against the `:8001` MLX server: none of the disable forms work** —
+`enable_thinking:false`, top-level `thinking:{type:"disabled"}`, and `chat_template_kwargs:{thinking:{type:"disabled"}}`
+all still return a non-empty `reasoning_content` (raw probe: ~305-313 bytes each, identical to baseline). So
+the MLX server maps no request param to the North template's thinking gate; north-mini's reasoning cannot be
+disabled at `:8001` by any param, making it unusable there for real (large) prompts regardless. The
+Cohere-native `thinking:{type:"disabled"}` is honoured only by Cohere's own API (e.g. openrouter
+`cohere/north-mini-code`), which faff's openai adaptor does not send.
+
 Remaining fix / investigate: (a) `review-call.mjs`'s exit-11 "empty content" should distinguish an
 answer-in-`content` model that ran out of budget on reasoning — **empty `content` + large
 `reasoning_content` + `finish_reason:length`** — from a genuine empty/refusal; that case is
