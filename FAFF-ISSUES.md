@@ -197,7 +197,11 @@ Ref: `resume.js` `classifyReEnterable` (:53-63, refuse reason; :225-235 held/dea
 (turn-ending), Finding 7 (producer heartbeat); this run's `run-ledger.json` owner block + `events.jsonl`
 (`run-resume` at 14:56:10, silent thereafter).
 
-## P1 — Per-backend `first_byte_timeout` (FAFF-885) is silently dropped on the `refs:` config form
+## RESOLVED (was P1) — Per-backend `first_byte_timeout` was silently dropped on the `refs:` config form
+
+**RESOLVED this session** — `normalizeBackend` now carries `first_byte_timeout`, verified: `faff
+adversarial-backends --consumer spec_review` emits both refs-resolved backends with `first_byte_timeout:
+1200` intact. Original report below.
 
 The FAFF-885 per-backend first-byte (TTFT) override is honoured by `review-call.mjs`'s mapper
 (`resolveFirstByteMs(b.first_byte_timeout ...)`) and is listed in `adversarial-backends.js`
@@ -219,50 +223,175 @@ inline `backends:` form and without it on the `refs:` form.
 Ref: `backends.js` `normalizeBackend` (field allowlist), `mergeBackendsNamespace`, `resolveBackendRefs`;
 `adversarial-backends.js` `BACKEND_KEYS` / `pickBackendKeys`; `review-call.mjs` `resolveFirstByteMs` (:1289).
 
-## P2 — `reasoning_off` is inert against an OpenAI-compatible MLX server (wrong template kwarg)
+## PARTIALLY RESOLVED (was P2) — `reasoning_off` on the openai path is now correct but model-dependent; north-mini-code ignores it
 
-`review-call.mjs`'s openai transport implements `reasoning_off` by sending
-`chat_template_kwargs:{thinking:false}`. Qwen3-family / MLX chat templates gate the think phase on
-**`enable_thinking`**, not `thinking`, so an `mlx_lm`-style OpenAI server ignores the kwarg and keeps
-reasoning **on**. Observed against the studio `:8001` server: with `reasoning_off: true` set, North-Mini
-still ran ~3.8 min and returned **empty** visible content (all output in the dropped reasoning block,
-exit 11), and Qwen3.8-27B returned **non-findings-shaped** output (reasoning bled into the answer, exit
-10) — so the mandatory QA lens still could not obtain a founded verdict. The ollama transport is
-unaffected because it sends ollama's own `think:false`, which that server honours (see working config
-below).
+**FAFF-898 fixed the transport**: `buildOpenAiPayload` now sends `chat_template_kwargs:{thinking:false,
+enable_thinking:false}` (both keys) when `reasoning_off` is set — `enable_thinking` is the key Qwen3 /
+vLLM / SGLang / HF / MLX chat templates actually read. Verified head-to-head against `:8001/v1`:
 
-Fix / investigate: send `chat_template_kwargs:{enable_thinking:false}` (or both keys) for the openai
-family when `reasoning_off` is set, or document that OpenAI-compatible reasoning-model servers must be
-started with thinking disabled. Narrow because it only bites reasoning models behind an OpenAI-compat
-local server; hosted non-reasoning models and the ollama path are fine.
+- **Qwen3.8-27B-4bit — WORKS.** With `reasoning_off:true` it goes straight to findings; the QA lens
+  returned a clean, parseable, calibrated verdict (critical/major/major/minor/observation), exit 0. The
+  earlier empty/malformed output is gone.
+- **North-Mini-Code-1.0-6bit — STILL BROKEN.** It **ignores** `enable_thinking:false` and keeps
+  reasoning. A raw `/v1/chat/completions` probe confirmed: on a tiny prompt it returns
+  `content:"### minor: …"` **and** a 326-char `reasoning_content` (thinking present despite the kwarg);
+  on a real (large) review prompt its unbounded reasoning consumes the entire `num_predict` (2000) budget
+  before it emits any findings, so `content` is empty → **exit 11 (NO_FINDINGS_CONTENT)**. It works only
+  on trivial prompts and cannot serve as a reviewer at `:8001` for real specs.
 
-Ref: `review-call.mjs` `buildOpenAiPayload` (`reasoningOff -> chat_template_kwargs:{thinking:false}`);
-this session's `:8001` probes (North-Mini exit 11 empty, Qwen3.8 exit 10 malformed, both with
-`reasoning_off: true`).
+So `reasoning_off` is correct at the transport layer, but its *effect* is model-dependent: a template that
+honours `enable_thinking` (qwen) works; one that ignores it and reasons unboundedly (north-mini-code)
+still yields empty content on real prompts.
 
-## Working reviewer config (proven this session)
+Remaining fix / investigate: (a) `review-call.mjs`'s exit-11 "empty content" should distinguish an
+answer-in-`content` model that ran out of budget on reasoning — **empty `content` + large
+`reasoning_content` + `finish_reason:length`** — from a genuine empty/refusal; that case is
+budget-exhaustion, so raise `num_predict` and retry (or surface "reasoning exhausted budget") rather than
+a bare NO_FINDINGS_CONTENT. `accumulateSse` reads only `choices[].delta.content`/`message.content`, never
+`reasoning_content` (correct — the answer is not in reasoning; the point is the diagnostic). (b) a
+reviewer-selection note: a reasoning model that ignores thinking-disable is unusable as an L4 reviewer on
+large prompts.
 
-After the three findings above, the studio local reviewer that clears the mandatory QA lens end to end
-through the real `review-call.mjs` is the **ollama `:11434`** endpoint (not the OpenAI `:8001` one),
-because ollama hard-codes `think:false` (honoured by that server) and the inline `backends:` form carries
-`first_byte_timeout`:
+Ref: `review-call.mjs` `buildOpenAiPayload` (FAFF-898: thinking:false + enable_thinking:false),
+`accumulateSse`; this session's `:8001/v1` probes (qwen exit 0 parseable; north-mini exit 11 empty; raw
+probe: non-empty `content` on a tiny prompt + 326-char `reasoning_content` despite `enable_thinking:false`).
 
+## Working reviewer config (validated this session)
+
+**qwen is the validated reviewer on either path; north-mini-code is not a usable fallback at `:8001`
+(reasoning-budget exhaustion, above).** Two working paths through the real `review-call.mjs`:
+
+**ollama `:11434`** — simplest (no `/v1`, no key; ollama hard-codes `think:false`, honoured):
 ```yaml
 adversarial:
   timeout: 1200
-  backends:                       # inline form — NOT refs: (refs drops first_byte_timeout, P1 above)
+  backends:                     # inline OR refs: — first_byte_timeout now rides both (RESOLVED above)
     - provider: ollama
       model: qwen3.8:27b-mlx
-      host: http://studio.longhair-escalator.ts.net:11434   # ollama (no /v1, no key)
-      first_byte_timeout: 1200    # cold prompt-eval ~234s; default 60s would fail it over
+      host: http://studio.longhair-escalator.ts.net:11434
+      first_byte_timeout: 1200
 ```
 
-Result: `review-call.mjs` QA lens on the parked mint spec (`gk-20260819-weudrt`) returned **exit 0** with
-a clean, parseable, calibrated verdict from `ollama/qwen3.8:27b-mlx` (2 major + 2 minor + 1 observation,
-findings-shaped) in **~303s** cold. The single GPU serialises the fan-out, so a full 4-lens round is
-~20 min wall-clock; `first_byte_timeout: 1200` covers the queued lenses (worst queued first byte ~870s).
-The OpenAI `:8001` path is a dead end for reasoning models until the P2 kwarg fix lands or the server is
-started with thinking disabled.
+**openai `:8001/v1`** — now works for qwen after the fixes (needs `/v1`, `api_key_env`, **bare** model
+ids like `Qwen3.8-27B-4bit`, and `reasoning_off:true`):
+```yaml
+  studio-qwen:
+      provider: openai
+      model: Qwen3.8-27B-4bit
+      host: http://studio.longhair-escalator.ts.net:8001/v1
+      api_key_env: OMLX_API_KEY
+      reasoning_off: true
+      first_byte_timeout: 1200
+```
 
-Ref: REVIEW-BACKEND-EVAL.md; this session's `review-call.mjs` runs (`:11434` ollama exit 0 vs `:8001`
-openai exit 4/10/11).
+Both return clean, parseable, calibrated qwen verdicts (exit 0). The single GPU serialises the fan-out, so
+a full 4-lens round is ~18-20 min; `first_byte_timeout: 1200` covers the queued lenses (worst queued first
+byte ~870s).
+
+Ref: REVIEW-BACKEND-EVAL.md; this session's `review-call.mjs` runs (ollama `:11434` and openai `:8001/v1`
+both exit 0 for qwen; north-mini exit 11 empty at `:8001/v1`).
+
+## P1 — L4 resume misclassifies a git-only merged epic as `claimed-shipped-unmerged`
+
+Surfaced on the epoch-6 resume of `run-20260819-142731-lights-out`. The re-entry plan flagged the
+root skeleton `gk-20260819-wng8an` as `park (divergent, needs-human): [claimed-shipped-unmerged]`, but the
+epic genuinely merged in epoch 2 — `merge-record.json` = `{pr:0, head_sha:2e1647b…, merged:true,
+integrity:custody-trusted}`, and `git branch --contains 2e1647b` → `* main` (git-only, no remote).
+
+Root cause: `resume.js` `resolveDivergence` (lines 119-122) reconciles a shipped epic ONLY when the
+resume-store entry carries `recorded`/`observed`; otherwise it falls through to
+`{class:"claimed-shipped-unmerged", detail:"shipped claim with no merge evidence available at resume"}`.
+The L4 resume path never assembles that evidence — it does NOT read `merge-record.json` or do the git-only
+`git merge-base --is-ancestor <head_sha> <base>` ancestry check that the run-end reconcile (beep-boop step
+11.5, git-only branch) does. So the two reconcile call-sites are inconsistent, and every resumed
+prior-shipped epic is falsely flagged divergent needs-human — worse in git-only, where the evidence is
+trivially local. `drain_remainder:true` means it doesn't halt the run, but it mints a false needs-human
+and can mislead the operator that the merge didn't happen.
+
+Fix: the resume plan should assemble `recorded`/`observed` for each shipped epic exactly as step 11.5 does
+(read `merge-record.json` as `recorded`; for `pr==0` set `observed.pr_merged := git merge-base
+--is-ancestor <recorded.head_sha> <base>`), then call `reconcileShipped` — so a genuine merge classifies
+`consistent`/skip, not the no-evidence fallback.
+
+Ref: `resume.js` `resolveDivergence` (:119-122); `reconcile.js` `reconcileShipped`; beep-boop step 11.5
+git-only signal assembly (the call-site that DOES gather evidence); this run's
+`gk-20260819-wng8an/merge-record.json` + git ground truth.
+
+## P1 — Severity-heading format variance can silently drop findings and flip the verdict
+
+In the epoch-6 spec-review the infosec lens emitted **bracketed** severity headings (`### [major]:`,
+`### [minor]:`) while the other lenses emitted **bare** (`### minor:`). `review-call.mjs`'s
+`SEVERITY_HEADING_RE` tolerates the optional bracket (`\[?`), so it parsed correctly here — but any
+stricter or bare-only consumer of a lens's findings would fail to recognise the infosec findings, score
+infosec `clear`, drop its **major** DoS objection, and flip the aggregate from `reject-approach`
+(refuted 3/4, majority) to `revise` (refuted 2/4, below majority). So verdict correctness depends on every
+lens model formatting severity headings identically — a real decorrelation-parser risk across a
+multi-model panel. (Related calibration wobble, informational: the infosec refuter's prose called the DoS
+"a critical availability risk" but tagged the finding `[major]`; `aggregate.mjs` keys off the tag, so no
+`critical` veto fired.)
+
+Fix: normalise severity headings to one canonical form before aggregation (strip/accept brackets
+uniformly), or assert a single canonical heading grammar and fail loud on a non-conforming lens rather
+than silently scoring it clear.
+
+Ref: `review-call.mjs` `SEVERITY_HEADING_RE` / `splitFindings`; `aggregate.mjs` majority roll-up; epoch-6
+`fanout-result-e6.json` + `verdict-block-e6.txt` (infosec `### [major]:` vs others' bare headings).
+
+## P2 — `faff merge-fence` PreToolUse hook false-positives on read-only git
+
+A pure read — `git merge-base --is-ancestor <sha> main` (plus `git ls-files`, `git log`) in one shell
+call — was blocked by the `faff merge-fence --hook` guard with *"raw base-branch mutation is not the
+sanctioned merge path on a no-remote repo"*. `merge-base --is-ancestor` mutates nothing; the matcher keys
+on `main` + git without checking the subcommand is read-only, so it blocks legitimate base-branch
+introspection, not just mutations.
+
+Fix: the merge-fence matcher should gate only on mutating git verbs (checkout/merge/reset/rebase/push/
+branch-force/update-ref), and exclude read-only subcommands (`merge-base`, `log`, `rev-list`,
+`branch --contains`, `ls-files`, `show`, `cat-file`, `diff`, `status`).
+
+Ref: `faff merge-fence --hook`; blocked a read-only introspection command this session.
+
+## P2 — QA lens request references `refute-QA.md` (uppercase) but the file is `refute-qa.md`
+
+The QA `LensRequest.argv` passes `--system …/refute-QA.md` (uppercase `QA`) while the bundled brief is
+`refute-qa.md` (lowercase). It resolves on a case-insensitive filesystem (this box) but would fail with
+file-not-found on a case-sensitive one, breaking the QA lens entirely. Observed both in the parked run's
+captured argv and live this session.
+
+Fix: make the request path match the on-disk filename (lowercase), or normalise casing at resolution.
+
+Ref: `faffter-dark-spec-review` QA LensRequest argv (`refute-QA.md`) vs bundled `refute-qa.md`.
+
+## P2 — No mechanism to ratify a documented-accepted tradeoff past the adversarial spec-review gate
+
+The epoch-6 spec-review returned a founded `reject-approach` whose load-bearing objection (infosec major:
+unauthenticated/unrate-limited `POST /shorten` → storage-exhaustion DoS) attacks a tradeoff the mint spec
+**explicitly documents as deliberately accepted**. The adversarial reviewer is prompted to refute, so it
+(correctly) flags the known risk; `aggregate.mjs` has no signal for "the author considered and accepted
+this," so a majority-flagged documented tradeoff can **never** clear the gate — it always
+`reject-approach`es and (via the cap-2 re-spec loop) escalates needs-human. A born-verifiable spec that
+deliberately carries a bounded risk is therefore unpassable by the L4 adversarial gate without a human
+scope decision. Arguably correct (a human should ratify a DoS acceptance), but there is no
+ratification path, so the "lights-out" flow cannot autonomously ship such a spec even when the tradeoff is
+intended.
+
+Fix / investigate: a spec-author ratification signal the reviewer/aggregator honours for an
+explicitly-documented accepted risk (e.g. a `**Accepted-risk:**` marker that downgrades a matching
+objection to observation, audited), or document that a deliberate-tradeoff spec is expected to escalate
+needs-human by design.
+
+Ref: epoch-6 `verdict-block-e6.txt` (`reject-approach`, infosec major = documented-accepted tradeoff);
+`aggregate.mjs` majority/severity roll-up (no author-acceptance input).
+
+## Note — reinforces P1 reviewer-stability (Finding 11): spec verdicts are not backend-invariant
+
+The epoch-2 park record predicted "a completed QA lens should approve and promote," based on epoch-2's
+convergence (objections 13→7→2) produced by the **nvidia glm-5.2 + gemini** chain. Against the now-configured
+local `qwen3.8:27b-mlx`, three of four lenses refute → `reject-approach`. The convergence was
+backend-specific, not a property of the spec — a swapped reviewer changes the verdict, reinforcing the
+convergence-depends-on-reviewer-stability finding above. A spec's pass/fail is not invariant across the
+backend chain, so a mid-loop reviewer swap (or a between-epoch config change) can legitimately overturn a
+prior "converging" trajectory.
+
+Ref: P1 spec-review-convergence / reviewer-stability finding above; epoch-2 vs epoch-6 verdicts on the
+same unchanged mint spec.
