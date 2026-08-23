@@ -462,6 +462,8 @@ retry; `budget --selftest` exit 0 in ~140ms).
 
 ## P1 — Spec-review fan-out prompt ordering defeats the prompt cache; reorder to a shared-context prefix for ~2x on serialising local backends
 
+**Labels:** `Phase 0` (foundational + cheap: a prompt reorder, no quality change, ~2x on the fan-out — do early)
+
 The spec-review (and code-review) call is `messages: [{system}, {user}]` where `system` = the per-lens
 refuter brief (`refute-<lens>.md`, **different** per lens) and `user` = the context files + spec/diff
 (**identical** across all lenses). Because the differing lens brief is the token **prefix**, the four
