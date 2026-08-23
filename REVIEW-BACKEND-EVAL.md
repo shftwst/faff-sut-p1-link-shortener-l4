@@ -114,3 +114,46 @@ flash-lite (which hallucinated a "DSN -> LFI/RCE" critical). But:
   production wiring to a studio model must route non-streaming.
 - qwen's architectural prompt-eval was a cache hit; its true panel time is ~740s, widening the latency
   gap versus north-mini.
+
+## OMLX server (`:8001/v1`) three-way: Ornith / gemma-4-31B-it / Devstral (2026-08-23)
+
+Ran the portable `review-bench` kit against three more studio OMLX models on the OpenAI-compatible
+`:8001/v1` server: a **4-lens spec-review panel** (architectural / infosec / methodology / QA) over the
+real amended mint spec (`gk-20260819-weudrt`, ~16.5K-token prompts), streaming, `reasoning off`, cold.
+qwen3.8-27B-4bit (validated earlier) is the baseline. tok/s are TTFT-derived (time to first *content*
+token; the `:8001` server flushes an early SSE frame, so first-byte is misleading).
+
+| model | panel wall-clock | usable lenses | calibration | prefill / gen tok/s |
+|---|--:|:--:|---|--:|
+| qwen3.8-27B-4bit (baseline) | ~20 min | 4/4 | good — major/minor/obs, ~1 critical | 64 / 13 |
+| Ornith-1.5-35B-A3B-MLX-4bit | **260.8s (~4.3 min)** | 4/4 | **hot — 6 criticals across 4 lenses** | **395 / 55** |
+| gemma-4-31B-it-MLX-4bit | 1798.4s (~30 min) | 3/4 | **best — 1 critical, clean spread** | 45 / 8.7 |
+| Devstral-Small-2-24B-Instruct-2512-4bit | 1070s (~18 min) | 3/4 (1 EMPTY) | erratic | 70* / 13 |
+
+\* Devstral's whole-panel prefill average reads higher (~508) because the empty architectural lens
+fast-failed; the substantive lenses ran at ~70 tok/s prefill.
+
+### Per-model verdict as an L4 reviewer
+
+- **Ornith-1.5-35B-A3B — fastest by far, but over-severe.** The MoE (3B active) is the throughput
+  standout: the full 4-lens panel in **4.3 min** vs 20-30 for the dense models, ~55 tok/s generation. All
+  four lenses parseable. But it stamped **6 criticals across 4 lenses** (architectural critical,critical,
+  major,minor; infosec critical,…; methodology critical; QA critical,critical,…) — the blanket-critical
+  pattern (cf. north-mini): a reviewer this severe reject-approaches every round and parks every spec.
+  Usable as a fast first-pass filter or fallback, **not** the sole gatekeeper — it can't say "this is
+  fine." (QA also hit the 2000-token cap.)
+- **gemma-4-31B-it — best calibrated, but slow.** Only 1 critical, a clean major/minor/observation spread
+  (matches or beats qwen), methodology cleanly passed. But it is the **slowest** — a ~30-min panel at
+  ~9 tok/s generation and ~45 tok/s prefill. Quality yes, throughput no; it would benefit most from the
+  Phase-0 shared-prefix cache fix, being prefill-bound.
+- **Devstral-Small-2-24B — avoid.** A Mistral coding/agentic model; erratic as a reviewer.
+  **Architectural returned EMPTY** (out=0), while **infosec and QA ran away emitting 20+ `observation`
+  findings each and hit the 2000-token cap** (truncated, never finished). Decent raw prefill but the
+  output is unusable — an empty lens plus observation-spam.
+
+### Bottom line
+
+**qwen3.8-27B remains the balanced pick** for the mandatory L4 reviewer (parseable + calibrated +
+moderate speed). Of the three tested here: **gemma-4-31B-it** is the quality alternative if ~30-min panels
+are acceptable; **Ornith** is a speed play for a fast first pass but needs calibration guardrails;
+**Devstral** is not a reviewer. All runs saved under `review-bench/results/CMP-<model>/`.
