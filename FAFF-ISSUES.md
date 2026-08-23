@@ -408,3 +408,111 @@ prior "converging" trajectory.
 
 Ref: P1 spec-review-convergence / reviewer-stability finding above; epoch-2 vs epoch-6 verdicts on the
 same unchanged mint spec.
+
+## P1 — L4 guardrail preflight uses each subcommand's own unit tests (`--selftest`) as the "reachability" gate, so a correctly-configured run is refused while the operator learns nothing about their setup
+
+Surfaced on the epoch-9 resume of `run-20260819-142731-lights-out`. `faff lights-out --resume … --check`
+refused with `guardrail:budget: budget not live (absent) — its CLI contract failed the launch
+reachability probe; fail-closed, no reduced mode`, while the budget config was valid and healthy:
+`budget.tokens: 300000000` set, `faff budget check` exit 0 and not breached (73.5M/300M tokens, ~$71.34),
+`faff budget --selftest` exit 0. On a plain retry moments later the same preflight returned
+`proceed:true, state:aborted-resumable, refusals:[]`, and the probed selftest ran in ~140ms. So a
+correctly-configured, resumable run was refused by a transient probe result, not by any operator-fixable
+condition.
+
+Root cause: the per-guardrail "reachability" probe runs the guardrail subcommand's **own unit-test
+suite** as the launch gate. `lights-out.js` (:800-803) loops every CLI-backed guardrail through
+`probeContractReachable(binPath, g.probe)` (:536-540), which spawns `<bin> <probe> --selftest` with a
+**20s timeout** and treats any non-zero exit as `absent`; `armed[id] = reach[id] ? "live" : "absent"`
+(:285) and a non-live guardrail hard-refuses the whole run fail-closed (:337). This applies to **all
+seven** CLI-backed guardrails, not just budget: admissibility (`admissible`), spec_review (`contract`),
+terminating (`run-done`), budget (`budget`), observability (`events`), kill_switch (`sentry`), holdout
+(`holdout`). Only `container` (probe:null) is exempt and checks a real condition (`container ===
+"contained"`).
+
+Why this is the wrong check for a consumer preflight:
+- A unit test attests, at ship time, that the code works. Re-running it on the consumer's machine at
+  launch tests the shipped library, not the one variable that is actually in question at resume time:
+  the operator's own config and conditions. A passing/failing selftest tells the operator nothing they
+  can act on about their setup.
+- It is fail-closed on a 20s spawn timeout wrapped around a pure ~140ms suite, so transient load (here,
+  the moment right after an e9 fan-out teardown) false-refuses a whole resume. A stale reviewer host or
+  a busy box should never flip a correctly-configured budget to "absent."
+- It hand-holds faff developers in the one place it should not: mid-development a subcommand's tests may
+  legitimately be red or in flux, and dev runs are expected to break and get recorded (this drain is
+  exactly that) — a per-launch unit-test gate blocks that instead of letting it proceed and surface
+  findings. Test-passing is a CI/ship concern, not a consumer runtime gate.
+- The stale/miscopied-binary risk this probe was reaching for already has a correct home: `faff doctor`
+  runs on entry and checks for a stale copy-install (real dirs vs repo symlinks) — an install-state
+  check, not a unit-test run. The selftest probe is redundant with it and, unlike it, flaky.
+
+Fix: drop `--selftest` as the reachability signal for every guardrail. Verify **consumer-owned**
+variables instead — for each guardrail, that its config is present and valid and its runtime conditions
+hold, each refusal naming something the operator can fix. The correct shape already exists next to the
+bad gate: `budgetCeilingSet` (spend/time ceiling set and well-formed, :816/:372) and `meteringMeasurable`
+(the token meter can actually read this run's spend, :824/:437) are consumer-condition checks and should
+be the model for the rest. Keep the stale-binary concern where it belongs (the `faff doctor` install
+check, or a version/build handshake), not a unit-test run on every launch.
+
+Ref: `lights-out.js` reachability loop (:800-803), `probeContractReachable` (:536-540), `armed`
+computation (:285), fail-closed refusal (:337); the correctly-shaped consumer gates `budgetCeilingSet`
+(:816/:372) and `meteringMeasurable` (:824/:437); `LIGHTS_OUT_GUARDRAILS` probe map (:52-59); `faff
+doctor` stale copy-install check; this session's epoch-9 `--check` (budget absent, then proceed:true on
+retry; `budget --selftest` exit 0 in ~140ms).
+
+## P1 — Spec-review fan-out prompt ordering defeats the prompt cache; reorder to a shared-context prefix for ~2x on serialising local backends
+
+The spec-review (and code-review) call is `messages: [{system}, {user}]` where `system` = the per-lens
+refuter brief (`refute-<lens>.md`, **different** per lens) and `user` = the context files + spec/diff
+(**identical** across all lenses). Because the differing lens brief is the token **prefix**, the four
+lenses share no cacheable prefix even though ~95% of each prompt (the ~15K-token context+spec block) is
+byte-identical. So the fan-out re-prefills that shared block once per lens — and on a single-GPU local
+backend the lenses serialise, so it pays the full prefill 4x.
+
+Measured on the studio OMLX qwen (`Qwen3.8-27B-4bit`), 4-lens fan-out, cold, concurrent:
+- **Current (lens-first):** every lens `cached_tokens=0`; four full ~16.5K-token prefills stack in the
+  serialised queue; **panel 1209s (~20 min)**.
+- **Reordered (shared-context prefix, lens instruction trailing):** lens 1 does the full prefill and
+  caches the shared prefix; lenses 2-4 report `cached_tokens=14336` (the shared block, hit); **panel 607s
+  (~10 min) — ~2.0x faster**, with identical review content (the model sees the same material, just
+  ordered material-then-task).
+
+Key point: the cache helps **even though all four lenses are fired concurrently**, because the backend
+serialises them — lens 1 populates the cache before 2-4 get the GPU. Concurrency of *firing* doesn't
+defeat it; only concurrency of *execution* would, which this server doesn't do. The win is a pure prefill
+saving (4 prefills -> 1); generation is unchanged, so it's larger on prefill-heavy/large-context backends
+(the ollama `:11434` endpoint, prefill ~234s, would see a bigger relative win) and smaller where
+generation dominates.
+
+Fix: restructure the review prompt so the shared context/diff is the common prefix and the per-lens
+refuter instruction trails it (e.g. context+spec as the system message, the lens brief as a short user
+turn) — free ~2x on the serialised fan-out with zero quality change. Optionally warm the shared prefix
+with one request before firing the rest, to guarantee the hit on any backend regardless of its
+concurrency model.
+
+Ref: measured this session with the `review-bench` kit (`AB-current-fanout` vs `AB-reordered-fanout`,
+cold cache-bust, concurrent); `review-call.mjs` `buildChatPayload` / `assembleUserMessage` (system=lens,
+user=context+diff).
+
+## P2 — Both configured reviewer backends on one physical host is a single point of failure
+
+On the epoch-8 resume the mandatory L4 spec-review chain was `[studio-qwen :11434, studio-qwen :8001/v1]`
+— two endpoints on the **same physical studio machine**. When that host went offline mid-epoch, both
+chain elements connect-timed-out (probe-confirmed), all four lenses returned exit 9 (mandatory-chain-
+outage), and the run parked `reviewer-transport-outage` with no reachable fallback. A chain with no
+independent (different-host) backend gives no decorrelation against a single machine outage; the hosted
+fallbacks (gemini/nvidia) had been removed. Worth a config-lint advisory when every backend in a
+mandatory L4 chain resolves to the same host, and/or documenting that an L4 reviewer chain should include
+one independent-host backend.
+
+Ref: epoch-8 park (studio host down, both `:11434` and `:8001/v1` connect-timeout).
+
+## P2 — `review-call.mjs`'s stream-timeout message echoes the configured timeout, not the elapsed time
+
+On the epoch-8/9 outage, chain[0] failed with `transport-failed (stream timed out after 1200000ms)` even
+though the fan-out had only been running ~4 minutes — the `1200000ms` is the configured `--timeout` value
+printed verbatim in the message template, not the measured elapsed. A fast failure therefore reads as a
+20-minute hang, which misleads outage diagnosis. Fix: report the actual elapsed (`Date.now() - start`) in
+the stream-timeout message, keeping the configured deadline as a separate labelled field.
+
+Ref: epoch-8/9 fanout-err (chain[0] "stream timed out after 1200000ms" at ~4 min wall-clock).

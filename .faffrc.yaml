@@ -65,7 +65,7 @@ backends:
   studio-north-code-mini:
       provider: openai
       #model: north-mini-code-1.0:mlx-mxfp8
-      model: North-Mini-Code-1.0-6bit
+      model: North-Mini-Code-1.0-MLX-MXFP8
       # host: http://studio.longhair-escalator.ts.net:11434
       host: http://studio.longhair-escalator.ts.net:8001/v1
       api_key_env: OMLX_API_KEY
@@ -161,7 +161,7 @@ adversarial:
     #- openrouter-glm-paid
     # gemini-gemma-free
     - studio-qwen
-    - studio-north-code-mini
+    #- studio-north-code-mini
     #- gemini-paid
     #- studio-north-code-mini
   # code_review:
