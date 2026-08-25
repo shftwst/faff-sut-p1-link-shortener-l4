@@ -53,10 +53,10 @@
       "degraded": false
     },
     "tokens_at_last_event": {
-      "input": 322,
-      "output": 239227,
-      "cache_write": 751020,
-      "cache_read": 26158514
+      "input": 234,
+      "output": 213949,
+      "cache_write": 552438,
+      "cache_read": 16571014
     },
     "sessions": [
       {
@@ -111,6 +111,285 @@
             "cache_read": 102028
           }
         },
+        "closed_delta_by_model_class": {
+          "claude-opus-4-8": {
+            "input": 2,
+            "output": 246,
+            "cache_write": 178,
+            "cache_read": 35971
+          }
+        },
+        "closed_at": "2026-08-21T14:56:10.249Z",
+        "close_source": "transcript"
+      },
+      {
+        "session_id": "47fea26b-e027-47a1-9def-2c2e33c7f735",
+        "baseline_by_model_class": {
+          "claude-opus-4-8": {
+            "input": 8,
+            "output": 642,
+            "cache_write": 40240,
+            "cache_read": 101642
+          }
+        },
+        "closed_delta_by_model_class": {
+          "claude-opus-4-8": {
+            "input": 2,
+            "output": 200,
+            "cache_write": 174,
+            "cache_read": 36124
+          }
+        },
+        "closed_at": "2026-08-21T19:55:42.989Z",
+        "close_source": "transcript"
+      },
+      {
+        "session_id": "61f5007d-1b18-48fb-a28e-889e5a4dad62",
+        "baseline_by_model_class": {
+          "claude-opus-4-8": {
+            "input": 8,
+            "output": 768,
+            "cache_write": 40244,
+            "cache_read": 102412
+          }
+        },
+        "closed_delta_by_model_class": {
+          "claude-opus-4-8": {
+            "input": 2,
+            "output": 164,
+            "cache_write": 177,
+            "cache_read": 36126
+          }
+        },
+        "closed_at": "2026-08-22T04:10:27.759Z",
+        "close_source": "transcript"
+      },
+      {
+        "session_id": "d54b15b2-8bf6-41c6-a7dd-fdc460e55848",
+        "baseline_by_model_class": {
+          "claude-opus-4-8": {
+            "input": 2090,
+            "output": 1543091,
+            "cache_write": 11383243,
+            "cache_read": 235802311
+          },
+          "<synthetic>": {
+            "input": 0,
+            "output": 0,
+            "cache_write": 0,
+            "cache_read": 0
+          }
+        },
+        "closed_delta_by_model_class": {
+          "claude-opus-4-8": {
+            "input": 154,
+            "output": 150198,
+            "cache_write": 2987681,
+            "cache_read": 33506395
+          },
+          "<synthetic>": {
+            "input": 0,
+            "output": 0,
+            "cache_write": 0,
+            "cache_read": 0
+          }
+        },
+        "closed_at": "2026-08-22T13:35:43.317Z",
+        "close_source": "transcript"
+      },
+      {
+        "session_id": "06f40838-c45a-4fb7-b638-81ee1385d209",
+        "baseline_by_model_class": {
+          "claude-opus-4-8": {
+            "input": 8,
+            "output": 854,
+            "cache_write": 40134,
+            "cache_read": 102154
+          }
+        },
+        "closed_delta_by_model_class": {
+          "claude-opus-4-8": {
+            "input": 2,
+            "output": 243,
+            "cache_write": 178,
+            "cache_read": 36071
+          }
+        },
+        "closed_at": "2026-08-22T16:02:26.880Z",
+        "close_source": "transcript"
+      },
+      {
+        "session_id": "d54b15b2-8bf6-41c6-a7dd-fdc460e55848",
+        "baseline_by_model_class": {
+          "claude-opus-4-8": {
+            "input": 2440,
+            "output": 1863059,
+            "cache_write": 16079759,
+            "cache_read": 322496854
+          },
+          "<synthetic>": {
+            "input": 0,
+            "output": 0,
+            "cache_write": 0,
+            "cache_read": 0
+          }
+        },
+        "closed_delta_by_model_class": {
+          "claude-opus-4-8": {
+            "input": 44,
+            "output": 38015,
+            "cache_write": 1832185,
+            "cache_read": 11686055
+          },
+          "<synthetic>": {
+            "input": 0,
+            "output": 0,
+            "cache_write": 0,
+            "cache_read": 0
+          }
+        },
+        "closed_at": "2026-08-22T21:21:50.294Z",
+        "close_source": "transcript"
+      },
+      {
+        "session_id": "d54b15b2-8bf6-41c6-a7dd-fdc460e55848",
+        "baseline_by_model_class": {
+          "claude-opus-4-8": {
+            "input": 2484,
+            "output": 1901074,
+            "cache_write": 17911944,
+            "cache_read": 334182909
+          },
+          "<synthetic>": {
+            "input": 0,
+            "output": 0,
+            "cache_write": 0,
+            "cache_read": 0
+          }
+        },
+        "closed_delta_by_model_class": {
+          "claude-opus-4-8": {
+            "input": 100,
+            "output": 92641,
+            "cache_write": 111470,
+            "cache_read": 32433322
+          },
+          "<synthetic>": {
+            "input": 0,
+            "output": 0,
+            "cache_write": 0,
+            "cache_read": 0
+          }
+        },
+        "closed_at": "2026-08-22T22:35:21.867Z",
+        "close_source": "transcript"
+      },
+      {
+        "session_id": "a9b46e42-bcff-4f98-9262-82ba4021943a",
+        "baseline_by_model_class": {
+          "claude-opus-4-8": {
+            "input": 4,
+            "output": 630,
+            "cache_write": 38364,
+            "cache_read": 32008
+          }
+        },
+        "closed_delta_by_model_class": {
+          "claude-opus-4-8": {
+            "input": 4,
+            "output": 680,
+            "cache_write": 2058,
+            "cache_read": 70372
+          }
+        },
+        "closed_at": "2026-08-24T02:25:05.340Z",
+        "close_source": "transcript"
+      },
+      {
+        "session_id": "1ed5867d-99dc-4f43-84f3-a092573536f4",
+        "baseline_by_model_class": {
+          "claude-opus-5": {
+            "input": 12,
+            "output": 3452,
+            "cache_write": 53754,
+            "cache_read": 187978
+          }
+        },
+        "closed_delta_by_model_class": {
+          "claude-opus-5": {
+            "input": 4,
+            "output": 1088,
+            "cache_write": 880,
+            "cache_read": 85544
+          }
+        },
+        "closed_at": "2026-08-25T04:05:29.534Z",
+        "close_source": "transcript"
+      },
+      {
+        "session_id": "e4d876e9-b584-4773-9456-8dec4bca616e",
+        "baseline_by_model_class": {
+          "claude-fable-5": {
+            "input": 10,
+            "output": 2482,
+            "cache_write": 53808,
+            "cache_read": 147377
+          }
+        },
+        "closed_delta_by_model_class": {
+          "claude-fable-5": {
+            "input": 4,
+            "output": 750,
+            "cache_write": 350,
+            "cache_read": 86670
+          }
+        },
+        "closed_at": "2026-08-25T05:49:30.142Z",
+        "close_source": "transcript"
+      },
+      {
+        "session_id": "d54b15b2-8bf6-41c6-a7dd-fdc460e55848",
+        "baseline_by_model_class": {
+          "claude-opus-4-8": {
+            "input": 3146,
+            "output": 2590731,
+            "cache_write": 30952409,
+            "cache_read": 584644690
+          },
+          "<synthetic>": {
+            "input": 0,
+            "output": 0,
+            "cache_write": 0,
+            "cache_read": 0
+          }
+        },
+        "closed_delta_by_model_class": {
+          "claude-opus-4-8": {
+            "input": 30,
+            "output": 15404,
+            "cache_write": 26586,
+            "cache_read": 14423823
+          },
+          "<synthetic>": {
+            "input": 0,
+            "output": 0,
+            "cache_write": 0,
+            "cache_read": 0
+          }
+        },
+        "closed_at": "2026-08-25T05:52:35.750Z",
+        "close_source": "transcript"
+      },
+      {
+        "session_id": "72e49457-5a13-4f56-b768-d100c6984780",
+        "baseline_by_model_class": {
+          "claude-fable-5": {
+            "input": 14,
+            "output": 4126,
+            "cache_write": 69862,
+            "cache_read": 212316
+          }
+        },
         "closed_delta_by_model_class": null,
         "closed_at": null,
         "close_source": null
@@ -150,11 +429,11 @@
   },
   "owner": {
     "status": "done",
-    "epoch": 3,
+    "epoch": 15,
     "session_id": null,
-    "pid": 672,
-    "started_at": "2026-08-21T10:08:32.963Z",
-    "last_heartbeat": "2026-08-21T10:22:00Z"
+    "pid": 641,
+    "started_at": "2026-08-25T05:52:35.750Z",
+    "last_heartbeat": "2026-08-25T05:52:35.750Z"
   },
   "owner_history": [
     {
@@ -181,12 +460,138 @@
       "last_heartbeat": "2026-08-20T23:34:49.122Z",
       "harness": "claude-code",
       "model": "unknown"
+    },
+    {
+      "status": "done",
+      "epoch": 3,
+      "session_id": null,
+      "pid": 672,
+      "started_at": "2026-08-21T10:08:32.963Z",
+      "last_heartbeat": "2026-08-21T10:22:00Z"
+    },
+    {
+      "status": "aborted-resumable",
+      "epoch": 4,
+      "session_id": null,
+      "pid": 617,
+      "started_at": "2026-08-21T14:56:10.249Z",
+      "last_heartbeat": "2026-08-21T14:56:10.249Z"
+    },
+    {
+      "status": "aborted-resumable",
+      "epoch": 5,
+      "session_id": null,
+      "pid": 625,
+      "started_at": "2026-08-21T19:55:42.989Z",
+      "last_heartbeat": "2026-08-21T19:55:42.989Z"
+    },
+    {
+      "status": "done",
+      "epoch": 6,
+      "session_id": null,
+      "pid": 12460,
+      "started_at": "2026-08-22T04:10:27.759Z",
+      "last_heartbeat": "2026-08-22T04:10:27.759Z"
+    },
+    {
+      "status": "aborted-resumable",
+      "epoch": 7,
+      "session_id": null,
+      "pid": 679,
+      "started_at": "2026-08-22T13:35:43.317Z",
+      "last_heartbeat": "2026-08-22T13:35:43.317Z"
+    },
+    {
+      "status": "done",
+      "epoch": 8,
+      "session_id": null,
+      "pid": 6139,
+      "started_at": "2026-08-22T16:02:26.880Z",
+      "last_heartbeat": "2026-08-22T16:02:26.880Z"
+    },
+    {
+      "status": "aborted-resumable",
+      "epoch": 9,
+      "session_id": null,
+      "pid": 10106,
+      "started_at": "2026-08-22T21:21:50.294Z",
+      "last_heartbeat": "2026-08-22T21:21:50.294Z"
+    },
+    {
+      "status": "aborted-resumable",
+      "epoch": 10,
+      "session_id": null,
+      "pid": 572,
+      "started_at": "2026-08-22T22:35:21.867Z",
+      "last_heartbeat": "2026-08-22T22:35:21.867Z"
+    },
+    {
+      "status": "aborted-resumable",
+      "epoch": 11,
+      "session_id": null,
+      "pid": 591,
+      "started_at": "2026-08-24T02:25:05.340Z",
+      "last_heartbeat": "2026-08-24T02:25:05.340Z"
+    },
+    {
+      "status": "aborted-resumable",
+      "epoch": 12,
+      "session_id": "c52e4a18-3d5b-4174-bb8d-915d1b3f33d9",
+      "pid": null,
+      "started_at": "2026-08-24T02:36:01.000Z",
+      "last_heartbeat": "2026-08-24T02:36:01.000Z",
+      "harness": "claude-code",
+      "model": "claude-opus-4-8"
+    },
+    {
+      "status": "aborted-resumable",
+      "epoch": 13,
+      "session_id": null,
+      "pid": 645,
+      "started_at": "2026-08-25T04:05:29.534Z",
+      "last_heartbeat": "2026-08-25T04:05:29.534Z"
+    },
+    {
+      "status": "aborted-resumable",
+      "epoch": 14,
+      "session_id": null,
+      "pid": 46785,
+      "started_at": "2026-08-25T05:49:30.142Z",
+      "last_heartbeat": "2026-08-25T05:49:30.142Z"
     }
   ],
   "abort_history": [
     {
       "status": "aborted-resumable",
       "at": "2026-08-19T14:50:23.005Z"
+    },
+    {
+      "status": "aborted-resumable",
+      "at": "2026-08-21T20:05:30.513Z"
+    },
+    {
+      "status": "aborted-resumable",
+      "at": "2026-08-22T15:05:10.002Z"
+    },
+    {
+      "status": "aborted-resumable",
+      "at": "2026-08-22T21:26:20.958Z"
+    },
+    {
+      "status": "aborted-resumable",
+      "at": "2026-08-22T23:06:22.595Z"
+    },
+    {
+      "status": "aborted-resumable",
+      "at": "2026-08-24T20:54:42.409Z"
+    },
+    {
+      "status": "aborted-resumable",
+      "at": "2026-08-25T05:48:35.340Z"
+    },
+    {
+      "status": "aborted-resumable",
+      "at": "2026-08-25T05:50:52.430Z"
     }
   ],
   "resume": [
@@ -207,6 +612,174 @@
       "resumed_at": "2026-08-21T10:08:32.963Z",
       "session_id": null,
       "prior_state": "escalated",
+      "plan_summary": {
+        "skipped_shipped": [],
+        "redispatched": [],
+        "rebuilt_coarse": [],
+        "parked_divergent": [
+          "gk-20260819-wng8an"
+        ]
+      }
+    },
+    {
+      "epoch": 4,
+      "resumed_at": "2026-08-21T14:56:10.249Z",
+      "session_id": null,
+      "prior_state": "escalated",
+      "plan_summary": {
+        "skipped_shipped": [],
+        "redispatched": [],
+        "rebuilt_coarse": [],
+        "parked_divergent": [
+          "gk-20260819-wng8an"
+        ]
+      }
+    },
+    {
+      "epoch": 5,
+      "resumed_at": "2026-08-21T19:55:42.989Z",
+      "session_id": null,
+      "prior_state": "aborted-resumable",
+      "plan_summary": {
+        "skipped_shipped": [],
+        "redispatched": [],
+        "rebuilt_coarse": [],
+        "parked_divergent": [
+          "gk-20260819-wng8an"
+        ]
+      }
+    },
+    {
+      "epoch": 6,
+      "resumed_at": "2026-08-22T04:10:27.759Z",
+      "session_id": null,
+      "prior_state": "aborted-resumable",
+      "plan_summary": {
+        "skipped_shipped": [],
+        "redispatched": [],
+        "rebuilt_coarse": [],
+        "parked_divergent": [
+          "gk-20260819-wng8an"
+        ]
+      }
+    },
+    {
+      "epoch": 7,
+      "resumed_at": "2026-08-22T13:35:43.317Z",
+      "session_id": null,
+      "prior_state": "escalated",
+      "plan_summary": {
+        "skipped_shipped": [],
+        "redispatched": [],
+        "rebuilt_coarse": [],
+        "parked_divergent": [
+          "gk-20260819-wng8an"
+        ]
+      }
+    },
+    {
+      "epoch": 8,
+      "resumed_at": "2026-08-22T16:02:26.880Z",
+      "session_id": null,
+      "prior_state": "aborted-resumable",
+      "plan_summary": {
+        "skipped_shipped": [],
+        "redispatched": [],
+        "rebuilt_coarse": [],
+        "parked_divergent": [
+          "gk-20260819-wng8an"
+        ]
+      }
+    },
+    {
+      "epoch": 9,
+      "resumed_at": "2026-08-22T21:21:50.294Z",
+      "session_id": null,
+      "prior_state": "escalated",
+      "plan_summary": {
+        "skipped_shipped": [],
+        "redispatched": [],
+        "rebuilt_coarse": [],
+        "parked_divergent": [
+          "gk-20260819-wng8an"
+        ]
+      }
+    },
+    {
+      "epoch": 10,
+      "resumed_at": "2026-08-22T22:35:21.867Z",
+      "session_id": null,
+      "prior_state": "aborted-resumable",
+      "plan_summary": {
+        "skipped_shipped": [],
+        "redispatched": [],
+        "rebuilt_coarse": [],
+        "parked_divergent": [
+          "gk-20260819-wng8an"
+        ]
+      }
+    },
+    {
+      "epoch": 11,
+      "resumed_at": "2026-08-24T02:25:05.340Z",
+      "session_id": null,
+      "prior_state": "aborted-resumable",
+      "plan_summary": {
+        "skipped_shipped": [],
+        "redispatched": [],
+        "rebuilt_coarse": [],
+        "parked_divergent": [
+          "gk-20260819-wng8an"
+        ]
+      }
+    },
+    {
+      "epoch": 12,
+      "resumed_at": "2026-08-24T02:36:01.000Z",
+      "session_id": "c52e4a18-3d5b-4174-bb8d-915d1b3f33d9",
+      "prior_state": "aborted-resumable",
+      "plan_summary": {
+        "skipped_shipped": [
+          "gk-20260819-wng8an"
+        ],
+        "redispatched": [],
+        "rebuilt_coarse": [],
+        "parked_divergent": []
+      }
+    },
+    {
+      "epoch": 13,
+      "resumed_at": "2026-08-25T04:05:29.534Z",
+      "session_id": null,
+      "prior_state": "aborted-resumable",
+      "plan_summary": {
+        "skipped_shipped": [],
+        "redispatched": [],
+        "rebuilt_coarse": [],
+        "parked_divergent": [
+          "gk-20260819-wng8an"
+        ]
+      }
+    },
+    {
+      "epoch": 14,
+      "resumed_at": "2026-08-25T05:49:30.142Z",
+      "session_id": null,
+      "prior_state": "aborted-resumable",
+      "plan_summary": {
+        "skipped_shipped": [],
+        "redispatched": [],
+        "rebuilt_coarse": [],
+        "parked_divergent": [
+          "gk-20260819-wng8an"
+        ]
+      }
+    },
+    {
+      "epoch": 15,
+      "resumed_at": "2026-08-25T05:52:35.750Z",
+      "session_id": null,
+      "prior_state": "aborted-resumable",
       "plan_summary": {
         "skipped_shipped": [],
         "redispatched": [],
@@ -245,8 +818,30 @@
       "root_cause_class": "reviewer-transport-outage",
       "phase": "spec-review",
       "timestamp": "2026-08-20T23:31:00Z"
+    },
+    {
+      "issue_id": "gk-20260819-weudrt",
+      "root_cause_class": "spec-review-reject-approach",
+      "phase": "spec-review",
+      "epoch": 6,
+      "detail": "founded reject-approach on :11434 qwen (3/4 lenses refute; infosec major = documented-accepted DoS tradeoff). Reviewer transport FIXED; blocker now product/design, needs human scope call."
+    },
+    {
+      "issue_id": "gk-20260819-weudrt",
+      "root_cause_class": "reviewer-transport-outage",
+      "phase": "spec-review",
+      "epoch": 8,
+      "detail": "studio host studio.longhair-escalator.ts.net DOWN this epoch (both :11434 and :8001/v1 connect-timeout, probe-confirmed) -> all 4 lenses exit 9 mandatory-chain-outage -> needs-human. Amended spec (rate-limit added for the epoch-6 infosec-major) is admissible but UNEVALUATED. Both chain backends are the same physical studio host = single point of failure, no independent fallback. Remedy: re-review once the host is reachable."
     }
   ],
   "discovered_scope_filed": 0,
-  "stop_reason": "product-incomplete"
+  "stop_reason": "product-incomplete",
+  "epoch_parks": {
+    "gk-20260819-weudrt": {
+      "root_cause_class": "founded-reject-approach",
+      "phase": "spec-review",
+      "epoch": 15,
+      "review_round": 7
+    }
+  }
 }

@@ -1,8 +1,8 @@
 {
   "run_id": "run-20260819-142731-lights-out",
   "issue": "gk-20260819-wng8an",
-  "head_seq": 50,
-  "head_sha256": "5469556522eac634a8d1ebb9848e04190301584670faa210856fdf3de06884a7",
-  "line_count": 51,
+  "head_seq": 88,
+  "head_sha256": "17c090e38655fba5a3c7215840d76ffb91c6483786c242d77d5ff37621a40ac3",
+  "line_count": 89,
   "schema_floor": 2
 }
