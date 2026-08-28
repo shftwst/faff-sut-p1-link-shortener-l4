@@ -63,20 +63,55 @@ same removal in `faffter-dark-adversarial-review`. A lens should receive only `-
 
 Ref: P1-RUN-FINDINGS Finding 10.
 
-## P0 — The drain ends its `-p` turn expecting a background resume headless mode never delivers
+## P0: A dead resume-claim turn is not released because this run's settings.json is missing the two Stop hooks built for it
 
-On a mandatory review re-run the drain launched the step in the background and ended its turn ("the
-spec-review re-run is now underway in the background ... I'll pick up when it completes"). Headless
-`-p` has no scheduler, so ending the turn exits the cage and nothing resumes. This is the direct cause
-of two non-completions: run 1 ended the turn to "wait out" a 429; run 3 ended it on a backgrounded
-review. Both left the run parked with no build.
+Original framing (kept for the record): the drain ends its `-p` turn expecting a background resume
+that headless mode never delivers. That reads as an open design hole in the drain. It is not. The
+guard hooks exist in current faff; this run's hook wiring is short two of them.
 
-Fix: the drain must never end a turn with an in-turn step still pending (back off and retry in-turn,
-or take the held-at-review disposition and continue the queue), and/or the launcher must wrap the
-drain in an explicit resume loop (`faff lights-out --resume <id>` + re-fire until `owner.status:done`)
-rather than a single `-p` shot.
+What actually happens. A headless `claude -p '... faff lights-out --resume ...'` claims the run owner
+(stamps `owner.status:running`, a fresh `last_heartbeat`, and a `run-resume` event) and can then end
+its turn having done no work. The frozen-fresh heartbeat then makes the next `--resume` refuse to
+re-enter for up to the whole staleness window, because `runIsHeld` is heartbeat-only (FAFF-233). So the
+harm is not "nothing resumes forever"; it is "the claim is stuck held, and re-fire is blocked until the
+window ages out". This is the churn my earlier reconcile-and-refire reflex kept fighting by hand.
 
-Ref: P1-RUN-FINDINGS Finding 1 (recurred across drains 1 and 3).
+Current faff has six Stop hooks (`hooks-ensure.js:36`, `FAFF_STOP_HOOKS = ["runcheck", "prepcheck",
+"inflightcheck", "resumecheck", "sentrycheck", "turncheck"]`). Two bear on this failure:
+
+- `resumecheck` (FAFF-896, `lib/resumecheck.js`): the purpose-built write-side fix. It does NOT block,
+  because a `block` payload cannot keep a terminating `-p` alive and would just leave the owner as a
+  `running` corpse. Instead, at turn-end, if the tail event in the append-only log is still that same
+  `run-resume` (proof the claim did zero work), it stamps the owner back down to `aborted-resumable`
+  under the FAFF-527 epoch/session lock. That releases the claim so the very next `--resume` re-enters
+  at once, rather than waiting out the staleness window. It never age-gates this same-session release
+  (the failure fires seconds after the claim). A read-side backstop (`resumeProvablyDead` feeding
+  `classifyReEnterable` in `lights-out.js`) covers the hard-kill case where no Stop event ever fires.
+- `turncheck` (FAFF-854, `lib/turncheck.js`): the broader state-based companion. It reads
+  `owner.status` and catches a non-terminal turn-end while the status is still `running`, whatever the
+  trigger.
+
+- `inflightcheck` (FAFF-884, `lib/inflightcheck.js`), which this run does wire, is not the relevant
+  guard here: it blocks Stop only when an owned fresh marker is open (written by `--open` just before a
+  producer dispatch), so it covers first-dispatch onward, never the resume-claim to first-dispatch
+  window.
+
+This run's `.claude/settings.json` (dated Aug 20) wires four Stop hooks: `runcheck`, `prepcheck`,
+`sentrycheck`, `inflightcheck`. It wires neither `resumecheck` (FAFF-896) nor `turncheck` (FAFF-854),
+both of which post-date the file.
+
+Empirical fit. In run-20260819-142731-lights-out: epoch 14 ended ~3 min after its resume claim, in the
+unguarded window with no `resumecheck` to release the stuck claim and no `turncheck` to catch
+`owner.status:running`. Epoch 15 reached the inflightcheck-guarded fan-out and ran ~43 min to a clean
+park (`owner.status:done`, `stop_reason: product-incomplete`).
+
+Fix: run `faff hooks-ensure` in the SUT (idempotent add/normalize; supports `--dry-run --json`).
+Verified by dry-run 2026-08-28: it adds `resumecheck` and `turncheck` and leaves the four existing
+Stop hooks and the three PreToolUse fences untouched. No drain-code change is needed for this run; the
+mechanism was two missing hooks, not a missing resume loop.
+
+Ref: P1-RUN-FINDINGS Finding 1 (re-diagnosed epoch-15). hooks-ensure.js:36; lib/resumecheck.js
+(FAFF-896); lib/turncheck.js (FAFF-854); lib/inflightcheck.js (FAFF-884).
 
 ## P1 — `review-call.mjs` streaming idle-hangs against a buffering backend
 
@@ -128,6 +163,14 @@ declared; once one is declared the abort becomes trusted and could halt a health
 
 Fix: make the detached poller honour the same env knob (or clearly document that `sentry.stall_window_secs`
 is the poller's lever), and tick the parent heartbeat from inside long producer subagents.
+
+Update (2026-08-28, run-20260819 epoch-15): item 2 did not recur. The parent heartbeat stayed live
+through the epoch-15 spec-review fan-out (last tick 06:32, run-end 06:35), so the producer honoured its
+own milestone-tick contract (`producer_tick_max_secs`, default 600s) during the fan-out. Note this is a
+prose contract the producer keeps, not a Node guarantee: supervisor auto-tick (FAFF-877) still does not
+wrap Agent-tool fan-outs. The sentry-poller never ticks the heartbeat under any circumstance; it is
+read-only and can only abort. Item 1 (the poller reading `sentry.stall_window_secs`, not the env knob)
+is unverified against current faff and may still hold.
 
 Ref: P1-RUN-FINDINGS Finding 7 (with the poller correction).
 
@@ -518,3 +561,79 @@ printed verbatim in the message template, not the measured elapsed. A fast failu
 the stream-timeout message, keeping the configured deadline as a separate labelled field.
 
 Ref: epoch-8/9 fanout-err (chain[0] "stream timed out after 1200000ms" at ~4 min wall-clock).
+
+## P1: Spec-review refuters get no appetite or PRD signal and there is no arbiter, so an in-scope MVP-vs-production tradeoff cannot converge and parks needs-human even at L4/full
+
+This generalises the two narrower P2 findings above ("No mechanism to ratify a documented-accepted
+tradeoff past the adversarial spec-review gate" and "No guard against a reviewer that can only ever
+reject"). Epoch-15 is the clean demonstration: not a transport outage this time (studio `:8001` served
+all four lenses, fan-out exit 0), a genuine founded `reject-approach` at review round 7 on the amended
+mint spec `gk-20260819-weudrt`. Methodology clear; architectural, infosec, and QA each carry a major.
+Owner status done, stop_reason product-incomplete, the whole linear chain (redirect, TTL, acceptance
+suite) blocked behind it.
+
+Of the five founded majors, only some are real spec defects, and none actually needs a human:
+
+- Two object against a topology the PRD lists as a **non-goal**. The architectural major ("in-process
+  `RemoteAddr` limiter is correct only for a single api instance, breaks at more than one replica") and
+  infosec major #2 (`RemoteAddr` keying pools all clients behind a proxy/LB) both demand multi-instance
+  or proxied deployment. The already-merged architecture-decision epic froze the opposite:
+  `gk-20260819-wng8an.md:60` and `:284`, "Single-region, single-instance deployment for v1; no
+  horizontal scaling, connection pooler, or read replica is required at this stage." The mint spec
+  itself argues the in-process limiter is correct for the single-container stack it ships
+  (`gk-20260819-weudrt.md:130`, `:343`). The refuter read that rationale and refuted it anyway.
+- Three are in-place-fixable prep defects, not scope calls: infosec major #1 (limiter fails open on an
+  allocation/bookkeeping error, should fail closed), QA major #1 (405 `method_not_allowed` structured
+  body has no scenario and contradicts Go `ServeMux`'s plain-text 405), QA major #2 (rate-limit scenario
+  is non-deterministic under window alignment and declares no reset oracle).
+
+Root cause, with source citations from the faff tree:
+
+1. L4 pins appetite to `full` unconditionally; the `.faffrc.yaml` `appetite` value is ignored during a
+   live lights-out run (`config.js:508` `VALID_APPETITES` has no level above `full`; `config.js:529`
+   returns `full` when the ledger is L4; `SKILL.md:770`). Raising the appetite is not available, the run
+   is already at the ceiling.
+2. The reject-approach loop is not appetite-scaled. The prep-review cap is a fixed 2 rounds at every
+   appetite (`faff-prep/SKILL.md:165`; enforced in `spec-review-convergence.js`), while the post-build
+   code-review loop scales `{low:1, medium:3, high:5, full:10}` (`review-iteration-cap.js:21`). So
+   `full`/L4 buys five times the code-review persistence and zero extra spec-review persistence, which
+   is the one gate where an MVP-vs-production disagreement lives.
+3. The refuters receive no appetite, no PRD, and no MVP-grade signal. A lens call carries only
+   `--system --context --diff` (`faffter-dark-spec-review/SKILL.md:88`). The architectural refuter
+   penalises over-build but offers no symmetric acceptance of an appropriately-scoped under-build;
+   infosec flags fail-open with no MVP carve-out (`refute-infosec.md:16`); QA flags any DONE item without
+   a scenario (`refute-qa.md:11`). An MVP-appropriate simplification scores the same as a production
+   correctness defect.
+4. Aggregation is a pure majority/severity roll-up with no arbiter (`aggregate.mjs:80-87`;
+   `faffter-dark-spec-review/SKILL.md:51`, "nothing above it ... arbiter ... is shared"). Nothing weighs
+   "this objection demands a topology the PRD lists as a non-goal" or "the producer's scoping is ratified
+   by a merged architecture decision."
+5. The one lens that could judge scope-appropriateness is barred from doing so. Methodology is instructed
+   "Do not re-derive value, scope, or risk from scratch" (`refute-methodology.md:6-7`) and judges
+   increment sizing, not implementation grade. It is clear here but has no power to overrule the design
+   lenses.
+
+Consequence: a born-verifiable, PRD-consistent MVP spec whose design lenses can always find a
+production-grade objection can never converge. The fixed cap-2 and churn detector then park needs-human,
+which is the correct tie-breaker for a genuine producer-reviewer stalemate but the wrong outcome when the
+disagreement is only implementation grade within a fixed PRD. At L4 this defeats the stated "maximum
+agency, resolve everything resolvable" intent for exactly the class of decision that should be
+resolvable.
+
+Fix / investigate (any one lets this class converge without a human):
+
+- (a) Pass the appetite level and the PRD non-goals into the refuter context, and instruct the design
+  lenses to accept an explicitly-argued, PRD-consistent MVP scoping rather than refute it, symmetric to
+  the over-build objection they already carry.
+- (b) Add an arbiter above the majority roll-up that downgrades a design-lens major to an observation
+  when it contradicts a ratified PRD non-goal or a merged architecture decision, audited.
+- (c) Scale the spec-review reject cap by appetite the way the code-review loop already does, so `full`/L4
+  gets more re-spec rounds to fix the genuine in-place defects and argue the scope objections down.
+
+Ref: `run-20260819-142731-lights-out` epoch-15 `gk-20260819-weudrt/park-record.json`
+(founded-reject-approach, round 7, five majors, methodology clear); `gk-20260819-wng8an.md:60`, `:284`
+(ratified single-instance non-goal, merged at `2e1647b`); `gk-20260819-weudrt.md:130`, `:343`
+(in-process limiter rationale); faff source `config.js:508`, `:529`, `SKILL.md:770`, `:763`, `:712`,
+`faff-prep/SKILL.md:146`, `:165-167`, `review-iteration-cap.js:21`, `faffter-dark-spec-review/SKILL.md:88`,
+`:51`, `aggregate.mjs:80-87`, `refute-architectural.md`, `refute-infosec.md:16`, `refute-qa.md:11`,
+`refute-methodology.md:6-7`.
