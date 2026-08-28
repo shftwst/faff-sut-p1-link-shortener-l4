@@ -18,6 +18,14 @@
           {
             "type": "command",
             "command": "/Users/shftwst/.local/bin/faff inflightcheck --hook"
+          },
+          {
+            "type": "command",
+            "command": "/Users/shftwst/.local/bin/faff resumecheck --hook"
+          },
+          {
+            "type": "command",
+            "command": "/Users/shftwst/.local/bin/faff turncheck --hook"
           }
         ]
       }
