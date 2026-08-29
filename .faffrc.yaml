@@ -49,6 +49,10 @@ backends:
       model: unsloth/Qwen3.8-27B-NVFP4
       host: https://spark.longhair-escalator.ts.net/qwen-3-8/v1
       api_key_env: DUMMY_API_KEY
+      # Per-backend first-byte (TTFT) window, seconds. Moved here from adversarial.first_byte_timeout,
+      # which the code silently ignores (first_byte_timeout is read per-backend only, unlike timeout/
+      # deadline). The local 27B's time-to-first-token under the 4-lens fan-out runs ~42-74s, over the
+      # 60s DEFAULT_FIRST_BYTE_MS, so the default breached and the chain fell over to the cloud fallbacks.
       first_byte_timeout: 600
       # FAFF-918: bounded reasoning-ON. thinking_token_budget hard-caps reasoning tokens so a
       # review both reasons AND emits findings (was `reasoning_off: true`, which on qwen suppresses
@@ -88,6 +92,22 @@ adversarial:
     - spark-qwen-3-8
     - openrouter-deepseek-v4-flash
     - gemini-gemma-free
+  spec_judge:
+    #keepgoing_bound: 2          # optional; else the SKILL's safe small default
+    refs:
+      - gemini-gemma-free
+  # Per-consumer output-token TOTAL cap (FAFF-911), reasoning + content. Resolution:
+  # adversarial.<consumer>.max_tokens || adversarial.max_tokens || 2000.
+  #
+  # FAFF-918: this was 32000 as the empty-out WORKAROUND — a big total budget so a reasoning
+  # backend that over-reasoned still had room left to emit findings. thinking_token_budget now
+  # caps the REASONING portion directly (see each spark backend's reasoning_extra), so the total
+  # cap no longer has to absorb runaway reasoning. Trimmed to 12000: ~2000 for reasoning (the
+  # per-backend budget) leaves ~10000 for content, comfortable for a large multi-finding review.
+  # INVARIANT: keep max_tokens > every backend's thinking_token_budget, or the budget never binds
+  # (reasoning would hit the total cap first and empty out again — the exact bug this fixes).
+  # Measured: a 70K-token review needed >2000 content tokens to emit well-formed findings on qwen,
+  # so do not trim the content headroom (max_tokens - budget) below ~10000 without re-measuring.
   code_review:
     max_tokens: 12000
   spec_review:
