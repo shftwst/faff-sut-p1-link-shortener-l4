@@ -1,0 +1,12 @@
+{
+  "signal": "pass",
+  "findings": [],
+  "conformant": true,
+  "violations": [],
+  "adversarial_outcome": "reviewed-clean",
+  "backend": "openrouter/google/gemma-4-31b-it",
+  "phase1": "pass (structural self-review: single-file diff, one writeJSONError helper replaces every http.Error/http.NotFound in the two client-facing handlers; statuses unchanged; 500 bodies fixed literals; healthz untouched; gofmt/vet/unit/integration all green)",
+  "phase2_exit": 0,
+  "rounds": 1,
+  "note": "One genuine findings-shaped adversarial second opinion obtained from openai/google/gemma-4-31b-it (chain[0]) — content 'observation: no findings' (clean). Mandatory L4 code-review gate SATISFIED. Raw: review/round1-output.md; exit 0 (review/round1-exit.txt)."
+}
