@@ -22,6 +22,11 @@ import (
 // cannot exhaust memory with an unbounded body.
 const maxBodyBytes = 8 << 10 // 8 KiB
 
+// maxTTLSeconds bounds ttl_seconds at ten years. A value above this is rejected
+// with 400 — it rejects absurd/accidental input (a millisecond value, a fuzzer
+// number) rather than minting a link that outlives any sensible horizon.
+const maxTTLSeconds = 315360000 // ten years
+
 // codeShape is the resolve-time path-segment gate. The Go 1.22 {code} wildcard
 // matches any single segment, so shape validation is the handler's job.
 var codeShape = regexp.MustCompile(`^[0-9A-Za-z]{7}$`)
@@ -48,8 +53,9 @@ func (a *API) Handler() http.Handler {
 
 type shortenRequest struct {
 	URL string `json:"url"`
-	// TTLSeconds is parsed (a wrong JSON type -> 400) but its value is ignored
-	// this epic; honouring it is the TTL epic.
+	// TTLSeconds, when present and positive, sets the link's expiry. A wrong JSON
+	// type is a 400 at decode; nil/zero/negative means no expiry; a value above
+	// maxTTLSeconds is a 400.
 	TTLSeconds *int `json:"ttl_seconds"`
 }
 
@@ -79,7 +85,21 @@ func (a *API) shorten(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	c, err := a.store.Create(r.Context(), req.URL)
+	// Derive the TTL: a positive ttl_seconds sets the expiry; nil/zero/negative
+	// means no expiry (nil passed through); a value above the ten-year cap is a
+	// 400 (absurd/overflow-prone input).
+	var ttl *int
+	if req.TTLSeconds != nil {
+		if *req.TTLSeconds > maxTTLSeconds {
+			http.Error(w, "ttl_seconds too large", http.StatusBadRequest)
+			return
+		}
+		if *req.TTLSeconds > 0 {
+			ttl = req.TTLSeconds
+		}
+	}
+
+	c, err := a.store.Create(r.Context(), req.URL, ttl)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return

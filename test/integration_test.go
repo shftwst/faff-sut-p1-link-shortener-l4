@@ -83,10 +83,124 @@ func mint(t *testing.T, base, submittedURL string) string {
 	return out.Code
 }
 
+// mintWithTTL mints a code with an explicit ttl_seconds and asserts 201 + a
+// shaped code. ttlSeconds is embedded as a raw JSON integer.
+func mintWithTTL(t *testing.T, base, submittedURL string, ttlSeconds int) string {
+	t.Helper()
+	body := fmt.Sprintf(`{"url":%q,"ttl_seconds":%d}`, submittedURL, ttlSeconds)
+	resp, err := http.Post(base+"/shorten", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("POST /shorten (ttl=%d): %v", ttlSeconds, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		b, _ := io.ReadAll(resp.Body)
+		t.Fatalf("POST /shorten (ttl=%d) status=%d body=%s", ttlSeconds, resp.StatusCode, b)
+	}
+	var out struct {
+		Code string `json:"code"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatalf("decode mint response: %v", err)
+	}
+	if !codeShape.MatchString(out.Code) {
+		t.Fatalf("minted code %q does not match ^[0-9A-Za-z]{7}$", out.Code)
+	}
+	return out.Code
+}
+
+// resolveStatus returns the resolve status and Location for a code, never
+// following redirects.
+func resolveStatus(t *testing.T, base, c string) (int, string) {
+	t.Helper()
+	resp, err := noRedirectClient().Get(base + "/" + c)
+	if err != nil {
+		t.Fatalf("GET /%s: %v", c, err)
+	}
+	defer resp.Body.Close()
+	return resp.StatusCode, resp.Header.Get("Location")
+}
+
 // Scenario: mint returns 201 with a shaped code.
 func TestMintReturns201AndShapedCode(t *testing.T) {
 	base := apiBase(t)
 	_ = mint(t, base, "https://example.com/hello")
+}
+
+// Scenario: a code minted with ttl_seconds 1 stops resolving (404) once expired.
+// The wait is strictly greater than the TTL and the expiry is evaluated on the
+// single database clock, so the 404-after-expiry outcome is deterministic, not a
+// timing race (over-waiting only strengthens it).
+func TestTTLExpiresCodeReturns404(t *testing.T) {
+	base := apiBase(t)
+	const u = "https://example.com/ttl-expires"
+	c := mintWithTTL(t, base, u, 1)
+
+	// Immediately after minting it must still resolve (302).
+	if code, loc := resolveStatus(t, base, c); code != http.StatusFound || loc != u {
+		t.Fatalf("pre-expiry resolve = %d %q, want 302 %q", code, loc, u)
+	}
+
+	time.Sleep(4 * time.Second) // strictly > the 1s TTL (spec: at least 3s)
+
+	if code, _ := resolveStatus(t, base, c); code != http.StatusNotFound {
+		t.Fatalf("post-expiry resolve = %d, want 404", code)
+	}
+}
+
+// Scenario: a negative ttl_seconds means no expiry — the code resolves 302.
+func TestNegativeTTLNoExpiry(t *testing.T) {
+	base := apiBase(t)
+	const u = "https://example.com/ttl-negative"
+	c := mintWithTTL(t, base, u, -1)
+	if code, loc := resolveStatus(t, base, c); code != http.StatusFound || loc != u {
+		t.Fatalf("negative-ttl resolve = %d %q, want 302 %q", code, loc, u)
+	}
+}
+
+// Scenario: a zero ttl_seconds means no expiry — the code resolves 302.
+func TestZeroTTLNoExpiry(t *testing.T) {
+	base := apiBase(t)
+	const u = "https://example.com/ttl-zero"
+	c := mintWithTTL(t, base, u, 0)
+	if code, loc := resolveStatus(t, base, c); code != http.StatusFound || loc != u {
+		t.Fatalf("zero-ttl resolve = %d %q, want 302 %q", code, loc, u)
+	}
+}
+
+// Scenario: a large-but-valid ttl_seconds (3600) resolves 302 immediately.
+func TestLargeTTLResolvesImmediately(t *testing.T) {
+	base := apiBase(t)
+	const u = "https://example.com/ttl-3600"
+	c := mintWithTTL(t, base, u, 3600)
+	if code, loc := resolveStatus(t, base, c); code != http.StatusFound || loc != u {
+		t.Fatalf("3600-ttl resolve = %d %q, want 302 %q", code, loc, u)
+	}
+}
+
+// Scenario: an omitted ttl_seconds means no expiry — the code resolves 302.
+func TestNoTTLFieldNoExpiry(t *testing.T) {
+	base := apiBase(t)
+	const u = "https://example.com/ttl-absent"
+	c := mint(t, base, u) // mint sends no ttl_seconds field
+	if code, loc := resolveStatus(t, base, c); code != http.StatusFound || loc != u {
+		t.Fatalf("no-ttl resolve = %d %q, want 302 %q", code, loc, u)
+	}
+}
+
+// Scenario: a ttl_seconds above the ten-year cap is rejected with 400.
+func TestTTLAboveCapRejected(t *testing.T) {
+	base := apiBase(t)
+	client := &http.Client{Timeout: 10 * time.Second}
+	body := `{"url":"https://example.com/ttl-huge","ttl_seconds":999999999999}`
+	resp, err := client.Post(base+"/shorten", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("over-cap ttl POST: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("over-cap ttl status = %d, want 400", resp.StatusCode)
+	}
 }
 
 // Scenario: resolve returns 302 with a byte-for-byte Location.

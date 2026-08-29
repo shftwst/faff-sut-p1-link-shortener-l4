@@ -4,7 +4,6 @@ package store
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -31,16 +30,25 @@ func New(pool *pgxpool.Pool) *Store {
 }
 
 // Create stores the exact validated submitted url string (no normalisation) under
-// a freshly minted 7-char base62 code, with expires_at NULL this epic. On a
-// 23505 unique-violation it retries with a new code.
-func (s *Store) Create(ctx context.Context, url string) (string, error) {
+// a freshly minted 7-char base62 code. When ttlSeconds is nil the code never
+// expires (expires_at NULL); when non-nil the absolute expiry is computed in SQL
+// against the database clock (expires_at = now() + make_interval(secs => $3)),
+// so mint and resolve share one clock. On a 23505 unique-violation it retries
+// with a new code.
+func (s *Store) Create(ctx context.Context, url string, ttlSeconds *int) (string, error) {
 	for attempt := 0; attempt < maxCreateAttempts; attempt++ {
 		c, err := code.New()
 		if err != nil {
 			return "", err
 		}
-		_, err = s.pool.Exec(ctx,
-			`INSERT INTO links (code, url, expires_at) VALUES ($1, $2, NULL)`, c, url)
+		if ttlSeconds == nil {
+			_, err = s.pool.Exec(ctx,
+				`INSERT INTO links (code, url, expires_at) VALUES ($1, $2, NULL)`, c, url)
+		} else {
+			_, err = s.pool.Exec(ctx,
+				`INSERT INTO links (code, url, expires_at) VALUES ($1, $2, now() + make_interval(secs => $3))`,
+				c, url, *ttlSeconds)
+		}
 		if err == nil {
 			return c, nil
 		}
@@ -53,13 +61,13 @@ func (s *Store) Create(ctx context.Context, url string) (string, error) {
 	return "", ErrCodeExhausted
 }
 
-// Resolve returns the stored url for a code. found is false when no row exists.
-// expires_at is read but, this epic, every code is treated as non-expired (the
-// column is reserved for the TTL epic).
+// Resolve returns the stored url for a non-expired code. found is false when no
+// row exists or the row has expired. Expiry is evaluated on the database clock
+// (expires_at IS NULL OR expires_at > now()), the same clock the TTL was written
+// against, so there is no mixed-clock seam.
 func (s *Store) Resolve(ctx context.Context, code string) (url string, found bool, err error) {
-	var expiresAt *time.Time // read but unused this epic (reserved for the TTL epic)
 	err = s.pool.QueryRow(ctx,
-		`SELECT url, expires_at FROM links WHERE code = $1`, code).Scan(&url, &expiresAt)
+		`SELECT url FROM links WHERE code = $1 AND (expires_at IS NULL OR expires_at > now())`, code).Scan(&url)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", false, nil
 	}
