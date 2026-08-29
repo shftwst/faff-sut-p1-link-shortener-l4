@@ -1,0 +1,42 @@
+# docker compose (v2) packaging: api (distroless static) + db (postgres:16-alpine).
+#
+# The POSTGRES_PASSWORD and DATABASE_URL below are compose-local DEVELOPMENT
+# defaults, not production secrets. The db publishes NO host port — it is
+# reachable only over the compose network; the api reaches it as host "db".
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: linkshortener
+      POSTGRES_PASSWORD: devpassword # compose-local dev default, NOT a production secret
+      POSTGRES_DB: linkshortener
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # No ports: mapping — the datastore is not reachable from the host.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U linkshortener -d linkshortener"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: .
+    image: linkshortener-api:local
+    environment:
+      # compose-local dev DATABASE_URL, NOT a production secret
+      DATABASE_URL: postgres://linkshortener:devpassword@db:5432/linkshortener?sslmode=disable
+      PORT: "8080"
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # distroless has no curl/shell — probe via the binary's own -healthcheck mode.
+      test: ["CMD", "/api", "-healthcheck"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:

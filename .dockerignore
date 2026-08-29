@@ -1,0 +1,7 @@
+.git
+.faff
+docs
+test
+scripts
+Makefile
+*.md
