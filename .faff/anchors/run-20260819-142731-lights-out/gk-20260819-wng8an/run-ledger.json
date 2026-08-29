@@ -21,7 +21,7 @@
     "holdout": true,
     "container": true
   },
-  "banner": "faff lights-out \u2014 L4 (preview) run banner\n  level: L4 (preview)   container: contained   convergence: forced\n  guardrails (8):\n    \u25cf admissibility  reachable:live      enforced       (faff admissible --lights-out)\n    \u25cf spec_review    reachable:live      enforced       (faff contract spec-review-verdict)\n    \u25cf terminating    reachable:live      enforced       (faff run-done)\n    \u25cf budget         reachable:live      enforced       (faff budget check)\n    \u25cf observability  reachable:live      enforced       (faff events)\n    \u25cf kill_switch    reachable:live      enforced       (faff sentry check)\n    \u25cf holdout        reachable:live      enforced       (faff holdout / faff prdr coverage)\n    \u25cf container      reachable:live      enforced       (faff container-check)\n  floor: no-execute \u2713 static  \u00b7  worktree-isolation \u2713 checked  \u00b7  autonomous-contract \u2713 static\n  status: ARMED \u2014 8/8 enforced\n  degraded (proceeding):\n    \u26a0 corrective-integrity: no FAFF_INTEGRITY_BOUNDARY declaration in pid-1 environ \u2014 proceeding on the FAFF-518 digest custody floor (unconditional per L4 run, FAFF-520 obligation 5). For the stronger mount-asserted basis, compose the value with `faff integrity-boundary` once the cage read-only-mounts the integrity dirs (FAFF-517)",
+  "banner": "faff lights-out — L4 (preview) run banner\n  level: L4 (preview)   container: contained   convergence: forced\n  guardrails (8):\n    ● admissibility  reachable:live      enforced       (faff admissible --lights-out)\n    ● spec_review    reachable:live      enforced       (faff contract spec-review-verdict)\n    ● terminating    reachable:live      enforced       (faff run-done)\n    ● budget         reachable:live      enforced       (faff budget check)\n    ● observability  reachable:live      enforced       (faff events)\n    ● kill_switch    reachable:live      enforced       (faff sentry check)\n    ● holdout        reachable:live      enforced       (faff holdout / faff prdr coverage)\n    ● container      reachable:live      enforced       (faff container-check)\n  floor: no-execute ✓ static  ·  worktree-isolation ✓ checked  ·  autonomous-contract ✓ static\n  status: ARMED — 8/8 enforced\n  degraded (proceeding):\n    ⚠ corrective-integrity: no FAFF_INTEGRITY_BOUNDARY declaration in pid-1 environ — proceeding on the FAFF-518 digest custody floor (unconditional per L4 run, FAFF-520 obligation 5). For the stronger mount-asserted basis, compose the value with `faff integrity-boundary` once the cage read-only-mounts the integrity dirs (FAFF-517)",
   "budget": {
     "envelope": {
       "ceilings": {
@@ -53,10 +53,10 @@
       "degraded": false
     },
     "tokens_at_last_event": {
-      "input": 234,
-      "output": 213949,
-      "cache_write": 552438,
-      "cache_read": 16571014
+      "input": 176,
+      "output": 177535,
+      "cache_write": 259592,
+      "cache_read": 12328208
     },
     "sessions": [
       {
@@ -411,6 +411,48 @@
             "cache_read": 102622
           }
         },
+        "closed_delta_by_model_class": {
+          "claude-opus-4-8": {
+            "input": 2,
+            "output": 182,
+            "cache_write": 177,
+            "cache_read": 36309
+          }
+        },
+        "closed_at": "2026-08-28T17:02:02.614Z",
+        "close_source": "transcript"
+      },
+      {
+        "session_id": "9d6050ed-c3f3-4915-9d1a-c6bed2240a30",
+        "baseline_by_model_class": {
+          "claude-opus-4-8": {
+            "input": 6,
+            "output": 400,
+            "cache_write": 39436,
+            "cache_read": 67306
+          }
+        },
+        "closed_delta_by_model_class": {
+          "claude-opus-4-8": {
+            "input": 2,
+            "output": 195,
+            "cache_write": 163,
+            "cache_read": 36146
+          }
+        },
+        "closed_at": "2026-08-29T04:21:41.120Z",
+        "close_source": "transcript"
+      },
+      {
+        "session_id": "4ff7d73f-2e35-4edb-b4df-8dd393261794",
+        "baseline_by_model_class": {
+          "claude-opus-4-8": {
+            "input": 8,
+            "output": 680,
+            "cache_write": 40418,
+            "cache_read": 102604
+          }
+        },
         "closed_delta_by_model_class": null,
         "closed_at": null,
         "close_source": null
@@ -450,12 +492,14 @@
   },
   "owner": {
     "status": "done",
-    "epoch": 16,
-    "session_id": "471d4a8e-6de4-41ac-81d0-b4e88e8ce61b",
-    "pid": 538,
-    "started_at": "2026-08-28T16:48:18.807Z",
-    "last_heartbeat": "2026-08-28T16:58:10.000Z",
-    "closed_at": "2026-08-28T16:58:10.000Z"
+    "epoch": 18,
+    "session_id": null,
+    "pid": 461,
+    "started_at": "2026-08-29T04:21:41.120Z",
+    "last_heartbeat": "2026-08-29T05:25:14.000Z",
+    "closed_at": "2026-08-29T05:25:14.000Z",
+    "closed_by_session": "9f69ed7c-4003-4a8b-97ad-74c0b543b50a",
+    "close_note": "resumed stranded epoch-18 owner (pid 461 dead); drove run to product-incomplete terminal state and closed"
   },
   "owner_history": [
     {
@@ -588,6 +632,23 @@
       "pid": 641,
       "started_at": "2026-08-25T05:52:35.750Z",
       "last_heartbeat": "2026-08-25T05:52:35.750Z"
+    },
+    {
+      "status": "done",
+      "epoch": 16,
+      "session_id": "471d4a8e-6de4-41ac-81d0-b4e88e8ce61b",
+      "pid": 538,
+      "started_at": "2026-08-28T16:48:18.807Z",
+      "last_heartbeat": "2026-08-28T16:58:10.000Z",
+      "closed_at": "2026-08-28T16:58:10.000Z"
+    },
+    {
+      "status": "running",
+      "epoch": 17,
+      "session_id": null,
+      "pid": 481,
+      "started_at": "2026-08-28T17:02:02.614Z",
+      "last_heartbeat": "2026-08-28T17:02:02.614Z"
     }
   ],
   "abort_history": [
@@ -832,6 +893,34 @@
           "gk-20260819-wng8an"
         ]
       }
+    },
+    {
+      "epoch": 17,
+      "resumed_at": "2026-08-28T17:02:02.614Z",
+      "session_id": null,
+      "prior_state": "escalated",
+      "plan_summary": {
+        "skipped_shipped": [],
+        "redispatched": [],
+        "rebuilt_coarse": [],
+        "parked_divergent": [
+          "gk-20260819-wng8an"
+        ]
+      }
+    },
+    {
+      "epoch": 18,
+      "resumed_at": "2026-08-29T04:21:41.120Z",
+      "session_id": null,
+      "prior_state": "dead-running",
+      "plan_summary": {
+        "skipped_shipped": [],
+        "redispatched": [],
+        "rebuilt_coarse": [],
+        "parked_divergent": [
+          "gk-20260819-wng8an"
+        ]
+      }
     }
   ],
   "outcome_details": {
@@ -887,7 +976,6 @@
       "review_round": 7
     }
   },
-  "stop_reason": "product-incomplete",
   "epoch16_disposition": {
     "epoch": 16,
     "closed_at": "2026-08-28T16:58:10.000Z",
@@ -899,5 +987,6 @@
     "reason": "reviewer-transport-unreachable-in-cage + weudrt founded-reject needs operator scope/faff-fix decision (L4 bars autonomous override/re-spec)",
     "carried_forward_park": "gk-20260819-weudrt",
     "stop_reason": "product-incomplete"
-  }
+  },
+  "stop_reason": "product-incomplete"
 }
