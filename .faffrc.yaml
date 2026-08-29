@@ -67,6 +67,14 @@ backends:
       api_key_env: OPENROUTER_API_KEY
       reasoning_off: true
       #timeout: 480
+  openrouter-gemma-paid:
+      provider: openai                       # OpenRouter is OpenAI-compatible
+      model: google/gemma-4-31b-it
+      host: https://openrouter.ai/api/v1
+      api_key_env: OPENROUTER_API_KEY
+      # code_review backup. Same model as gemini-gemma-free but paid via OpenRouter, so no 429 quota
+      # wall (gemma's only code-review failure was HTTP 429, not response shape). Non-reasoning model,
+      # so no reasoning_off / thinking_token_budget needed.
 
 # faffter-dark: adversarial `review`/`spec_review` slots' reference list — points at the named
 # backends: entries above, primary-first (FAFF-523's ordered-reference form, no "primary" key).
@@ -87,7 +95,7 @@ adversarial:
   #     (deadline / remaining-backends); each attempt is clamped to min(timeout, slice-now).
   # Resolution for both: timeout = adversarial.<slot>.timeout || adversarial.timeout || 120.
   timeout: 900     # per-attempt stream deadline (s); default 120. spec_review's only clock. Sized for a max_tokens:12000 review (~9min at ~22 tok/s) plus large-payload prompt-eval headroom. Was 1500 when max_tokens was 32000 (the empty-out workaround); FAFF-918's thinking_token_budget caps reasoning directly, so reviews finish far sooner.
-  deadline: 1800   # code_review total wall-clock (s), sliced per backend; default 480. Above timeout so a long primary attempt still leaves the fallback chain room. IGNORED by spec_review.
+  deadline: 2400   # code_review total wall-clock (s), sliced per backend; default 480. MUST exceed timeout*backend-count or the slice clamps every attempt below its own timeout: was 1800 over a 3-backend chain -> 600s slice < 900s timeout, which truncated the slow local primary to empty content (exit 10) and parked otherwise-shippable work. code_review now runs a 2-backend chain -> 2400/2 = 1200s slice > 900s timeout, so no clamp. IGNORED by spec_review (which sends no --deadline).
   refs:
     - spark-qwen-3-8
     - openrouter-deepseek-v4-flash
@@ -110,6 +118,11 @@ adversarial:
   # so do not trim the content headroom (max_tokens - budget) below ~10000 without re-measuring.
   code_review:
     max_tokens: 12000
+    refs:               # code_review's own chain: reliable-shaped only. deepseek dropped (empties
+                        # even in isolation, exit 10) and gemini-gemma-free dropped (429 quota wall);
+                        # both stay available to spec_review/spec_judge above for re-diagnosis.
+      - spark-qwen-3-8         # primary: local, free; with deadline 2400 it gets its full 900s
+      - openrouter-gemma-paid  # backup: paid gemma, no 429, shape parses
   spec_review:
     max_tokens: 12000
 
