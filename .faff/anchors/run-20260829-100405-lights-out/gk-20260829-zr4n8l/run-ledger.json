@@ -84,14 +84,24 @@
     "autonomous_contract": true
   },
   "admitted": [
-    "gk-20260829-zr4n8l"
+    "gk-20260829-zr4n8l",
+    "gk-20260829-u9qzgx"
   ],
-  "outcomes": {},
+  "outcomes": {
+    "gk-20260829-zr4n8l": "shipped",
+    "gk-20260829-u9qzgx": "parked"
+  },
   "owner": {
-    "status": "running",
+    "status": "done",
     "session_id": null,
     "pid": 495,
     "started_at": "2026-08-29T10:04:05.399Z",
-    "last_heartbeat": "2026-08-29T10:04:05.399Z"
-  }
+    "last_heartbeat": "2026-08-29T10:04:05.399Z",
+    "closed_at": "2026-08-29T12:20:00Z"
+  },
+  "discovered_scope_filed": 1,
+  "review_outage_pending": [
+    "gk-20260829-u9qzgx"
+  ],
+  "stop_reason": "product-incomplete"
 }
