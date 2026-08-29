@@ -511,3 +511,172 @@ func replaceDBName(dsn, dbName string) string {
 	slash := strings.LastIndexByte(dsn, '/')
 	return dsn[:slash+1] + dbName + q
 }
+
+// postRaw sends a raw string body to POST /shorten and returns the response.
+func postRaw(t *testing.T, base, rawJSON string) *http.Response {
+	t.Helper()
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Post(base+"/shorten", "application/json", strings.NewReader(rawJSON))
+	if err != nil {
+		t.Fatalf("POST /shorten: %v", err)
+	}
+	return resp
+}
+
+// assertErrorShape asserts a response is status `wantStatus`, Content-Type
+// application/json, and a JSON body whose `error` field equals `wantSlug`.
+func assertErrorShape(t *testing.T, resp *http.Response, wantStatus int, wantSlug string) {
+	t.Helper()
+	defer resp.Body.Close()
+	if resp.StatusCode != wantStatus {
+		t.Fatalf("status = %d, want %d", resp.StatusCode, wantStatus)
+	}
+	if ct := resp.Header.Get("Content-Type"); ct != "application/json" {
+		t.Fatalf("Content-Type = %q, want application/json", ct)
+	}
+	var body struct {
+		Error   string `json:"error"`
+		Message string `json:"message"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatalf("error body is not JSON: %v", err)
+	}
+	if body.Error != wantSlug {
+		t.Fatalf("error slug = %q, want %q", body.Error, wantSlug)
+	}
+	if body.Message == "" {
+		t.Fatalf("message is empty for slug %q", wantSlug)
+	}
+}
+
+// Scenario: a non-JSON body returns 400 + application/json + error "invalid_json".
+func TestErrorShapeInvalidJSON(t *testing.T) {
+	base := apiBase(t)
+	assertErrorShape(t, postRaw(t, base, `this is not json`), http.StatusBadRequest, "invalid_json")
+}
+
+// Scenario: a well-formed body with a wrong-type ttl_seconds returns 400 + JSON +
+// error "invalid_json" (the second, distinct invalid_json trigger).
+func TestErrorShapeWrongTypeTTLIsInvalidJSON(t *testing.T) {
+	base := apiBase(t)
+	assertErrorShape(t, postRaw(t, base, `{"url":"https://example.com/x","ttl_seconds":"100"}`),
+		http.StatusBadRequest, "invalid_json")
+}
+
+// Scenario: a non-absolute-http(s) url returns 400 + JSON + error "invalid_url".
+func TestErrorShapeInvalidURL(t *testing.T) {
+	base := apiBase(t)
+	assertErrorShape(t, postRaw(t, base, `{"url":"/foo/bar"}`), http.StatusBadRequest, "invalid_url")
+}
+
+// Scenario: a ttl_seconds above the ten-year cap returns 400 + JSON + error
+// "ttl_too_large".
+func TestErrorShapeTTLTooLarge(t *testing.T) {
+	base := apiBase(t)
+	assertErrorShape(t, postRaw(t, base, `{"url":"https://example.com/x","ttl_seconds":999999999999}`),
+		http.StatusBadRequest, "ttl_too_large")
+}
+
+// Scenario: an over-cap body returns 413 + JSON + error "body_too_large".
+func TestErrorShapeBodyTooLarge(t *testing.T) {
+	base := apiBase(t)
+	big := strings.Repeat("A", 64*1024) // 64 KiB, well over the 8 KiB cap
+	body := fmt.Sprintf(`{"url":"https://example.com/%s"}`, big)
+	assertErrorShape(t, postRaw(t, base, body), http.StatusRequestEntityTooLarge, "body_too_large")
+}
+
+// Scenario: a well-shaped but unknown code returns 404 + JSON + error "not_found".
+func TestErrorShapeUnknownCodeNotFound(t *testing.T) {
+	base := apiBase(t)
+	resp, err := noRedirectClient().Get(base + "/ZZZ0000")
+	if err != nil {
+		t.Fatalf("GET unknown: %v", err)
+	}
+	assertErrorShape(t, resp, http.StatusNotFound, "not_found")
+}
+
+// Scenario: a shape-failing path segment returns 404 + JSON + error "not_found".
+func TestErrorShapeMalformedPathNotFound(t *testing.T) {
+	base := apiBase(t)
+	resp, err := noRedirectClient().Get(base + "/abc!123")
+	if err != nil {
+		t.Fatalf("GET malformed: %v", err)
+	}
+	assertErrorShape(t, resp, http.StatusNotFound, "not_found")
+}
+
+// Scenario: an expired code returns 404 + JSON + error "not_found".
+func TestErrorShapeExpiredCodeNotFound(t *testing.T) {
+	base := apiBase(t)
+	c := mintWithTTL(t, base, "https://example.com/err-expired", 1)
+	time.Sleep(4 * time.Second) // strictly > the 1s TTL (spec: at least 3s)
+	resp, err := noRedirectClient().Get(base + "/" + c)
+	if err != nil {
+		t.Fatalf("GET expired: %v", err)
+	}
+	assertErrorShape(t, resp, http.StatusNotFound, "not_found")
+}
+
+// Scenario: the 201 success path still returns application/json with a shaped code.
+func TestSuccessMintStillJSON(t *testing.T) {
+	base := apiBase(t)
+	resp := postRaw(t, base, `{"url":"https://example.com/ok-json"}`)
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("status = %d, want 201", resp.StatusCode)
+	}
+	if ct := resp.Header.Get("Content-Type"); ct != "application/json" {
+		t.Fatalf("Content-Type = %q, want application/json", ct)
+	}
+	var out struct {
+		Code string `json:"code"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatalf("decode 201 body: %v", err)
+	}
+	if !codeShape.MatchString(out.Code) {
+		t.Fatalf("code %q does not match shape", out.Code)
+	}
+}
+
+// Scenario: a resolved 302 carries a byte-equal Location, no JSON Content-Type,
+// and a zero-length body (the JSON error helper must not touch the redirect path).
+func TestSuccessResolveNoJSONBody(t *testing.T) {
+	base := apiBase(t)
+	const u = "https://example.com/ok-redirect"
+	c := mint(t, base, u)
+	resp, err := noRedirectClient().Get(base + "/" + c)
+	if err != nil {
+		t.Fatalf("GET /%s: %v", c, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusFound {
+		t.Fatalf("status = %d, want 302", resp.StatusCode)
+	}
+	if loc := resp.Header.Get("Location"); loc != u {
+		t.Fatalf("Location = %q, want %q", loc, u)
+	}
+	if ct := resp.Header.Get("Content-Type"); ct == "application/json" {
+		t.Fatalf("302 response carried Content-Type: application/json, want none")
+	}
+	body, _ := io.ReadAll(resp.Body)
+	if len(body) != 0 {
+		t.Fatalf("302 response body = %q, want zero-length", body)
+	}
+}
+
+// Scenario: /healthz stays a plain-text probe (200, not application/json).
+func TestHealthzStaysPlainText(t *testing.T) {
+	base := apiBase(t)
+	resp, err := http.Get(base + "/healthz")
+	if err != nil {
+		t.Fatalf("GET /healthz: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	if ct := resp.Header.Get("Content-Type"); ct == "application/json" {
+		t.Fatalf("/healthz Content-Type = application/json, want a non-JSON plain-text probe")
+	}
+}

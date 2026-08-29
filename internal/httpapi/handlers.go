@@ -59,16 +59,40 @@ type shortenRequest struct {
 	TTLSeconds *int `json:"ttl_seconds"`
 }
 
+// errorResponse is the structured body every client-facing error emits. Error is
+// a stable machine-readable slug (snake_case) a client keys on; Message is a
+// short, fixed human string per slug. Both are literals set at the call site and
+// are never derived from caller input.
+type errorResponse struct {
+	Error   string `json:"error"`
+	Message string `json:"message"`
+}
+
+// writeJSONError is the single place error bodies are formed, so every error path
+// is byte-consistent. It sets the JSON content type, writes the status header
+// BEFORE the body is encoded (so a mid-write failure can never revert the already
+// sent status to 200 — the path fails closed on the error status), then encodes
+// exactly one errorResponse. It performs exactly these two writes to w — no
+// prefix/suffix write — and json.Encoder escapes every control byte, so with the
+// literal-only code/message values no CR/LF can reach the wire (no response
+// splitting). The encoder's error return is ignored exactly as the shipped
+// 201-encode path ignores it.
+func writeJSONError(w http.ResponseWriter, status int, code, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(errorResponse{Error: code, Message: message})
+}
+
 func (a *API) shorten(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		var mbe *http.MaxBytesError
 		if errors.As(err, &mbe) {
-			http.Error(w, "request body too large", http.StatusRequestEntityTooLarge)
+			writeJSONError(w, http.StatusRequestEntityTooLarge, "body_too_large", "request body too large")
 			return
 		}
-		http.Error(w, "could not read request body", http.StatusBadRequest)
+		writeJSONError(w, http.StatusBadRequest, "invalid_request", "could not read request body")
 		return
 	}
 
@@ -76,12 +100,12 @@ func (a *API) shorten(w http.ResponseWriter, r *http.Request) {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	if err := dec.Decode(&req); err != nil {
 		// Includes a ttl_seconds of the wrong JSON type (e.g. a string).
-		http.Error(w, "invalid JSON body", http.StatusBadRequest)
+		writeJSONError(w, http.StatusBadRequest, "invalid_json", "invalid JSON body")
 		return
 	}
 
 	if !validSubmittedURL(req.URL) {
-		http.Error(w, "invalid url", http.StatusBadRequest)
+		writeJSONError(w, http.StatusBadRequest, "invalid_url", "invalid url")
 		return
 	}
 
@@ -91,7 +115,7 @@ func (a *API) shorten(w http.ResponseWriter, r *http.Request) {
 	var ttl *int
 	if req.TTLSeconds != nil {
 		if *req.TTLSeconds > maxTTLSeconds {
-			http.Error(w, "ttl_seconds too large", http.StatusBadRequest)
+			writeJSONError(w, http.StatusBadRequest, "ttl_too_large", "ttl_seconds too large")
 			return
 		}
 		if *req.TTLSeconds > 0 {
@@ -101,7 +125,7 @@ func (a *API) shorten(w http.ResponseWriter, r *http.Request) {
 
 	c, err := a.store.Create(r.Context(), req.URL, ttl)
 	if err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		writeJSONError(w, http.StatusInternalServerError, "internal", "internal error")
 		return
 	}
 
@@ -114,17 +138,18 @@ func (a *API) resolve(w http.ResponseWriter, r *http.Request) {
 	c := r.PathValue("code")
 	if !codeShape.MatchString(c) {
 		// Malformed path segment: 404 without a database query.
-		http.NotFound(w, r)
+		writeJSONError(w, http.StatusNotFound, "not_found", "not found")
 		return
 	}
 
 	target, found, err := a.store.Resolve(r.Context(), c)
 	if err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		writeJSONError(w, http.StatusInternalServerError, "internal", "internal error")
 		return
 	}
 	if !found {
-		http.NotFound(w, r)
+		// Unknown or expired code: both resolve to found=false.
+		writeJSONError(w, http.StatusNotFound, "not_found", "not found")
 		return
 	}
 
@@ -132,7 +157,7 @@ func (a *API) resolve(w http.ResponseWriter, r *http.Request) {
 	// value was control-byte-validated at mint, so on the normal path this
 	// re-check passes and the raw (byte-for-byte) Location write is safe.
 	if hasControlByte(target) {
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		writeJSONError(w, http.StatusInternalServerError, "internal", "internal error")
 		return
 	}
 
