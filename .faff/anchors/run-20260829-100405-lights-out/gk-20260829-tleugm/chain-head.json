@@ -1,8 +1,8 @@
 {
   "run_id": "run-20260829-100405-lights-out",
   "issue": "gk-20260829-tleugm",
-  "head_seq": 33,
-  "head_sha256": "378ebfa2696b2257017f66a3f3731ab7f2040eb60a50cc4d0096cbf80b0ef7af",
-  "line_count": 34,
+  "head_seq": 37,
+  "head_sha256": "4e460eb8427033368cf415c01b1ef6d2452f637af11f9eb7d6f189832272ee4b",
+  "line_count": 38,
   "schema_floor": 2
 }

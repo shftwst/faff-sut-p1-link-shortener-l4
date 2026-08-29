@@ -53,10 +53,10 @@
       "degraded": false
     },
     "tokens_at_last_event": {
-      "input": 484,
-      "output": 308839,
-      "cache_write": 875237,
-      "cache_read": 53286747
+      "input": 290,
+      "output": 263444,
+      "cache_write": 1283277,
+      "cache_read": 25228029
     },
     "sessions": [
       {
@@ -127,15 +127,17 @@
   ],
   "outcomes": {
     "gk-20260829-zr4n8l": "shipped",
-    "gk-20260829-u9qzgx": "shipped"
+    "gk-20260829-u9qzgx": "shipped",
+    "gk-20260829-tleugm": "shipped"
   },
   "owner": {
-    "status": "running",
+    "status": "done",
     "epoch": 1,
     "session_id": null,
     "pid": 537,
     "started_at": "2026-08-29T14:24:08.080Z",
-    "last_heartbeat": "2026-08-29T15:17:02.440Z"
+    "last_heartbeat": "2026-08-29T15:17:02.440Z",
+    "closed_at": "2026-08-29T16:51:43.944Z"
   },
   "discovered_scope_filed": 1,
   "review_outage_pending": [],
@@ -165,5 +167,6 @@
         ]
       }
     }
-  ]
+  ],
+  "stop_reason": "converged/both-dry"
 }

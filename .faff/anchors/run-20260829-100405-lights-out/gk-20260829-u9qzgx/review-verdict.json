@@ -1,21 +1,12 @@
 {
-  "signal": "needs-human",
-  "findings": [
-    {
-      "location_present": true,
-      "action_present": true,
-      "note": "Not a code finding. The mandatory L4 adversarial second-opinion gate could not be obtained: all three configured code_review backends failed to produce findings-shaped output across two full rounds plus an isolated single-backend diagnostic. spark-qwen (unsloth/Qwen3.8-27B-NVFP4) returned empty content (exit 10 malformed); openrouter deepseek/deepseek-v4-flash-0731 returned empty content (exit 10 malformed) even with minimal context; gemini models/gemma-4-31b-it returned HTTP 429 quota-exceeded (exit 5). Terminal chain exit 10 -> needs-human. Action: a human reviews internal/store/store.go and internal/httpapi/handlers.go directly, or the adversarial backend pool is repaired to serve findings-shaped output, then re-run the review."
-    }
-  ],
+  "signal": "pass",
+  "findings": [],
   "conformant": true,
   "violations": [],
-  "adversarial_outcome": "reviewer-pool-unavailable",
-  "phase1": "pass (structural self-review: AC coverage complete, minimal clean diff, TTL parameterised into SQL, handler bounds correct)",
-  "phase2_exit": 10,
-  "rounds": 2,
-  "backends": [
-    {"backend": "openai/unsloth/Qwen3.8-27B-NVFP4 (spark tailscale host)", "result": "empty content (malformed, exit 10)"},
-    {"backend": "openai/deepseek/deepseek-v4-flash-0731 (openrouter)", "result": "empty content (malformed, exit 10) — reproduced in isolation with minimal context"},
-    {"backend": "gemini/models/gemma-4-31b-it", "result": "HTTP 429 quota-exceeded (exit 5)"}
-  ]
+  "adversarial_outcome": "reviewed-clean",
+  "backend": "openrouter/google/gemma-4-31b-it",
+  "phase1": "pass (structural self-review: AC coverage complete, minimal clean diff, TTL parameterised into SQL against the DB clock, handler bounds correct)",
+  "phase2_exit": 0,
+  "rounds": 3,
+  "note": "Resume round 3: one genuine findings-shaped adversarial second opinion obtained from openai/google/gemma-4-31b-it (openrouter-gemma-paid, chain[2]) — content 'observation: no findings' (clean). Mandatory L4 code-review gate SATISFIED. Raw: review/round3-output.md; chain exit 0 (review/round3-exit.txt)."
 }
