@@ -630,6 +630,17 @@ Fix / investigate (any one lets this class converge without a human):
 - (c) Scale the spec-review reject cap by appetite the way the code-review loop already does, so `full`/L4
   gets more re-spec rounds to fix the genuine in-place defects and argue the scope objections down.
 
+Update (2026-08-29): part of this is now built. The spec-review judge (FAFF-922, `faff contract
+spec-judge-verdict`) is exactly fix option (b) above: a higher-authority arbiter that weighs the
+standing objections and rules ship/escalate/keep-going before a live loop parks
+(`faff-prep/SKILL.md:194`). So root-cause point 4 ("no arbiter") is no longer wholly true. Two things
+keep it from resolving this specific park, both recorded in the P2 below ("The spec-review judge only
+intercepts a live would-be-park"): the judge's accept-bar bars it from accepting over a standing
+infosec major (`faff-prep/SKILL.md:200`), and it fires only inside a live loop, never on an
+already-recorded park. Fixes (a) feed appetite + PRD non-goals to the refuters and (c) appetite-scale
+the reject cap are still unbuilt and still the right direction for making this class converge upstream
+of the judge.
+
 Ref: `run-20260819-142731-lights-out` epoch-15 `gk-20260819-weudrt/park-record.json`
 (founded-reject-approach, round 7, five majors, methodology clear); `gk-20260819-wng8an.md:60`, `:284`
 (ratified single-instance non-goal, merged at `2e1647b`); `gk-20260819-weudrt.md:130`, `:343`
@@ -637,3 +648,50 @@ Ref: `run-20260819-142731-lights-out` epoch-15 `gk-20260819-weudrt/park-record.j
 `faff-prep/SKILL.md:146`, `:165-167`, `review-iteration-cap.js:21`, `faffter-dark-spec-review/SKILL.md:88`,
 `:51`, `aggregate.mjs:80-87`, `refute-architectural.md`, `refute-infosec.md:16`, `refute-qa.md:11`,
 `refute-methodology.md:6-7`.
+
+## P2: The spec-review judge only intercepts a live would-be-park, so an already-parked review deadlock is never re-judged on resume
+
+The spec-review judge (FAFF-922, `faff contract spec-judge-verdict`) weighs the standing objections and
+rules ship / escalate / keep-going before a live prep-review loop parks (`faff-prep/SKILL.md:194`). It is
+wired as the would-be-park interceptor inside that loop: it fires only at the point a live loop is about
+to park, off the current round's evidence bundle (`faff-prep/SKILL.md:194`, `:196`, `:198`). There is no
+path that applies it to a park already on disk.
+
+Consequence: a run that resumes carrying a `reject-approach` (or any needs-human) spec-review park
+carries it forward without re-entering the review loop, so a judge wired after the park was recorded
+never weighs it. The judge cannot reduce the existing parked backlog; it only helps future would-be-parks.
+
+Evidence, `run-20260819-142731-lights-out`:
+
+- `gk-20260819-weudrt` parked at epoch 15 (Aug 25) before any `adversarial.spec_judge` config existed.
+  The `spec_judge` block was added Aug 29 (`git blame` shows `.faffrc.yaml:95` uncommitted). So at park
+  time the judge was off, and per the SKILL the would-be-park "with the judge off ... downgrade to
+  needs-human and park" (`faff-prep/SKILL.md:190`).
+- Epochs 16 through 18 carry the park forward and do not re-run the gate (epoch-16 run-end note: reviewer
+  transport unreachable in cage, L4 bars override/re-spec of a converged spec).
+- The scratch dir confirms the judge was never consulted: the epoch-15 artifacts are all refuter-lens
+  files (`backends-e15.json`, `fanout-result-e15.json`, `refutations-e15.json`, `round-e15.json`,
+  `verdict-block-e15.txt`, `aggregate-e15.err`). There is no `spec-judge-verdict` block and no judge
+  evidence bundle under `gk-20260819-weudrt/spec-review/`.
+
+Two limits compound this, stated so the judge is not over-trusted to clear parked work:
+
+- Even a re-run judge cannot accept weudrt. The deterministic accept-bar coerces a judge `accept` to
+  `park-needs-human` whenever a standing `infosec` objection at major or above exists
+  (`faff-prep/SKILL.md:200`, `infosec_major_free_latest == false`). weudrt carries a live infosec major
+  (the fail-open limiter path). The judge's only non-park moves there are escalate or keep-going.
+- L4 does not autonomously re-run the gate on a converged spec (the epoch-16 note), so on resume there is
+  no live loop for the interceptor to sit in.
+
+Fix / investigate: on resume, a carried spec-review park with a conclusive stored verdict and its round
+records should be eligible for a one-shot judge pass before it is re-carried. Assemble the evidence bundle
+from the stored `round-<n>.json` plus standing objections (the `faff spec-judge-evidence` inputs already
+exist on disk), dispatch the judge once, and route on its ruling under the same accept-bar. This lets a
+judge wired after a park still rule on it, instead of requiring a full gate re-run the level bars. It
+would not change weudrt (the infosec-major floor still coerces to park), but it would clear the class of
+parked deadlock whose only standing objection is design taste with no blocker and no infosec major.
+
+Ref: `faff-prep/SKILL.md:194`, `:196`, `:198`, `:200`, `:190`; `contract-defs.js:450` (spec-judge-verdict,
+FAFF-922); `spec-judge-evidence.js`; `run-20260819-142731-lights-out/gk-20260819-weudrt/park-record.json`
+(epoch-15 park, infosec major standing) and its `spec-review/` scratch dir (no judge artifact);
+`.faffrc.yaml:95` (spec_judge block, added Aug 29, uncommitted).
