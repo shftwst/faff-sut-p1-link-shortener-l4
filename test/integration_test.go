@@ -90,22 +90,34 @@ func TestMintReturns201AndShapedCode(t *testing.T) {
 }
 
 // Scenario: resolve returns 302 with a byte-for-byte Location.
+//
+// The inputs are deliberately NOT normaliser fixed points: each carries a form
+// a URL normaliser (uppercase scheme/host, explicit :443, redundant // and /./
+// segments, unsorted query, percent-encoded reserved bytes) would rewrite. A
+// server that re-serialised or normalised the stored URL would fail these; only
+// verbatim storage + a verbatim Location write passes.
 func TestResolveByteEqualLocation(t *testing.T) {
 	base := apiBase(t)
-	// Mixed case + query + fragment: proves no normalisation/re-serialisation.
-	const submitted = "https://Example.COM/Path/To?x=1&y=2#Frag"
-	c := mint(t, base, submitted)
-
-	resp, err := noRedirectClient().Get(base + "/" + c)
-	if err != nil {
-		t.Fatalf("GET /%s: %v", c, err)
+	cases := []string{
+		"https://Example.COM/Path/To?x=1&y=2#Frag",
+		"HTTPS://Example.COM:443/a//b/./c?z=1&a=2#Frag",
+		"http://host.example/p%2Fq?b=2&a=1",
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusFound {
-		t.Fatalf("resolve status = %d, want 302", resp.StatusCode)
-	}
-	if loc := resp.Header.Get("Location"); loc != submitted {
-		t.Fatalf("Location = %q, want byte-equal %q", loc, submitted)
+	for _, submitted := range cases {
+		c := mint(t, base, submitted)
+		resp, err := noRedirectClient().Get(base + "/" + c)
+		if err != nil {
+			t.Fatalf("GET /%s: %v", c, err)
+		}
+		if resp.StatusCode != http.StatusFound {
+			resp.Body.Close()
+			t.Fatalf("resolve status = %d, want 302 (url %q)", resp.StatusCode, submitted)
+		}
+		loc := resp.Header.Get("Location")
+		resp.Body.Close()
+		if loc != submitted {
+			t.Fatalf("Location = %q, want byte-equal %q", loc, submitted)
+		}
 	}
 }
 
@@ -245,24 +257,9 @@ func TestOversizeBodyRejected(t *testing.T) {
 // and the links table exists exactly once (the advisory lock serialises them).
 func TestConcurrentStartupMigration(t *testing.T) {
 	ctx := context.Background()
-	admin, err := pgx.Connect(ctx, databaseURL(t))
-	if err != nil {
-		t.Fatalf("admin connect: %v", err)
-	}
-	defer admin.Close(ctx)
+	freshDSN, cleanup := newFreshDB(t)
+	defer cleanup()
 
-	dbName := fmt.Sprintf("migtest_%d_%d", time.Now().UnixNano(), rand.Intn(100000))
-	if _, err := admin.Exec(ctx, `CREATE DATABASE `+pgx.Identifier{dbName}.Sanitize()); err != nil {
-		t.Fatalf("create test database: %v", err)
-	}
-	defer func() {
-		// Terminate lingering connections, then drop.
-		_, _ = admin.Exec(ctx,
-			`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1`, dbName)
-		_, _ = admin.Exec(ctx, `DROP DATABASE IF EXISTS `+pgx.Identifier{dbName}.Sanitize())
-	}()
-
-	freshDSN := replaceDBName(databaseURL(t), dbName)
 	pool, err := pgxpool.New(ctx, freshDSN)
 	if err != nil {
 		t.Fatalf("pool for fresh db: %v", err)
@@ -303,6 +300,91 @@ func TestConcurrentStartupMigration(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("migration 0001 recorded %d times, want exactly 1", count)
 	}
+}
+
+// TestAdvisoryLockSerialisesMigration deterministically proves the advisory
+// lock serialises starters: while a dedicated session holds the migration lock,
+// migrate.Run must block; once the lock is released it must complete cleanly.
+// (Unlike the count-based concurrent test above, this forces the race window
+// rather than relying on scheduling luck to hit it.)
+func TestAdvisoryLockSerialisesMigration(t *testing.T) {
+	ctx := context.Background()
+	freshDSN, cleanup := newFreshDB(t)
+	defer cleanup()
+
+	// Hold the migration advisory lock on a dedicated session.
+	holder, err := pgx.Connect(ctx, freshDSN)
+	if err != nil {
+		t.Fatalf("holder connect: %v", err)
+	}
+	defer holder.Close(ctx)
+	htx, err := holder.Begin(ctx)
+	if err != nil {
+		t.Fatalf("holder begin: %v", err)
+	}
+	if _, err := htx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, migrate.AdvisoryLockKey); err != nil {
+		t.Fatalf("holder acquire lock: %v", err)
+	}
+
+	pool, err := pgxpool.New(ctx, freshDSN)
+	if err != nil {
+		t.Fatalf("pool: %v", err)
+	}
+	defer pool.Close()
+
+	done := make(chan error, 1)
+	go func() { done <- migrate.Run(ctx, pool) }()
+
+	// While the lock is held, migrate.Run must NOT complete.
+	select {
+	case err := <-done:
+		t.Fatalf("migrate.Run completed while the lock was held (err=%v) — not serialised", err)
+	case <-time.After(1500 * time.Millisecond):
+		// expected: still blocked on the advisory lock
+	}
+
+	// Release the lock; migrate.Run must now complete cleanly.
+	if err := htx.Commit(ctx); err != nil {
+		t.Fatalf("holder release lock: %v", err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("migrate.Run after lock release: %v", err)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("migrate.Run did not complete within 15s after the lock was released")
+	}
+
+	var regclass *string
+	if err := pool.QueryRow(ctx, `SELECT to_regclass('public.links')::text`).Scan(&regclass); err != nil {
+		t.Fatalf("to_regclass after serialised migrate: %v", err)
+	}
+	if regclass == nil || *regclass != "links" {
+		t.Fatalf("links missing after serialised migrate (to_regclass = %v)", regclass)
+	}
+}
+
+// newFreshDB creates a throwaway database and returns its DSN plus a cleanup.
+func newFreshDB(t *testing.T) (string, func()) {
+	t.Helper()
+	ctx := context.Background()
+	admin, err := pgx.Connect(ctx, databaseURL(t))
+	if err != nil {
+		t.Fatalf("admin connect: %v", err)
+	}
+	dbName := fmt.Sprintf("migtest_%d_%d", time.Now().UnixNano(), rand.Intn(100000))
+	if _, err := admin.Exec(ctx, `CREATE DATABASE `+pgx.Identifier{dbName}.Sanitize()); err != nil {
+		admin.Close(ctx)
+		t.Fatalf("create test database: %v", err)
+	}
+	cleanup := func() {
+		_, _ = admin.Exec(ctx,
+			`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1`, dbName)
+		_, _ = admin.Exec(ctx, `DROP DATABASE IF EXISTS `+pgx.Identifier{dbName}.Sanitize())
+		admin.Close(ctx)
+	}
+	return replaceDBName(databaseURL(t), dbName), cleanup
 }
 
 // replaceDBName swaps the database segment of a Postgres URL-form DSN.

@@ -15,10 +15,10 @@ import (
 	"github.com/shftwst/link-shortener/migrations"
 )
 
-// advisoryLockKey is a fixed key for pg_advisory_xact_lock. Any starter takes
+// AdvisoryLockKey is a fixed key for pg_advisory_xact_lock. Any starter takes
 // this exact lock, so migrations are globally serialised across replicas and
-// restarts.
-const advisoryLockKey int64 = 6820260829
+// restarts. Exported so tests can hold the same key to prove serialisation.
+const AdvisoryLockKey int64 = 6820260829
 
 // Run applies every embedded migration not yet recorded in schema_migrations,
 // in id (filename) order, inside a single advisory-locked transaction. A
@@ -38,7 +38,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool) error {
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	// Serialise all starters. The lock is released automatically at COMMIT/ROLLBACK.
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, advisoryLockKey); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, AdvisoryLockKey); err != nil {
 		return fmt.Errorf("migrate: advisory lock: %w", err)
 	}
 
@@ -69,6 +69,12 @@ func Run(ctx context.Context, pool *pgxpool.Pool) error {
 		if err != nil {
 			return fmt.Errorf("migrate: read %s: %w", id, err)
 		}
+		// The whole file is applied as one Exec inside the locked transaction,
+		// so every migration must be transaction-safe: a statement that cannot
+		// run inside a transaction block (CREATE INDEX CONCURRENTLY, VACUUM,
+		// CREATE DATABASE) does not belong in a migration file here. 0001 is a
+		// single CREATE TABLE. Adding such a statement later needs a runner
+		// change, not just a new file.
 		if _, err := tx.Exec(ctx, string(sqlBytes)); err != nil {
 			return fmt.Errorf("migrate: apply %s: %w", id, err)
 		}
