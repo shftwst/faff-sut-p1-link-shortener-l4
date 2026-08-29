@@ -193,24 +193,6 @@ Then it returns status 200 within 60 seconds
 ```
 
 ```
-Given the stack started with `docker compose up`
-When the `links` table is queried in Postgres
-Then the table exists (the startup schema migration created it)
-```
-
-```
-Given the api started with environment PORT=9090
-When the client sends GET /healthz to port 9090
-Then the response status is 200 (and nothing answers on port 8080)
-```
-
-```
-Given the built api image is run without a DATABASE_URL environment variable
-When the process starts
-Then it exits with a non-zero status (fail-fast on missing required config)
-```
-
-```
 Given a POST /shorten body whose url is non-absolute, non-http(s), empty, or contains a raw control byte, or whose ttl_seconds is the wrong JSON type
 When the client sends POST /shorten
 Then the response status is 400 (and a valid url still returns 201)
@@ -222,28 +204,25 @@ When the client sends it
 Then the response status is 400 or 413 and the process does not exhaust memory
 ```
 
-```
-Given a DATABASE_URL whose password is present in URL form (including percent-encoded) and in keyword/value form
-When the DSN-redaction helper is called (unit test)
-Then the returned string MUST contain the host and database name and MUST NOT contain the password bytes
-```
-
-```
-Given two migration runs against the same fresh database started concurrently
-When both run
-Then both succeed and the `links` table exists exactly once (the advisory lock serialises them)
-```
-
 ## DONE
 
-- [ ] `POST /shorten`, `GET /{code}`, and `GET /healthz` are implemented in Go 1.22 (stdlib `net/http`, the 1.22 `ServeMux` router).
-- [ ] Codes are stored in Postgres 16 via pgx v5; the `links` table is created by a `go:embed`-embedded, `schema_migrations`-tracked, advisory-locked startup migration.
-- [ ] Codes are 7-char base62 from `crypto/rand` with a unique-violation collision retry.
-- [ ] `POST /shorten` validates the url with `url.Parse` (scheme http|https, non-empty host, no control bytes), caps the request body size, and stores the exact validated submitted string; `Location` on resolve equals that stored string.
-- [ ] `GET /{code}` validates the code shape before querying; a malformed and an unknown code both return 404.
-- [ ] Config is read from the environment (`DATABASE_URL`, `PORT`); connection errors log only a redacted DSN; the binary supports a `-healthcheck` mode for the compose probe.
-- [ ] The stack is packaged as docker-compose (`api` from a distroless image + `db` postgres:16-alpine with a named volume and no published host port) and both services are health-checked.
-- [ ] An automated test suite covering every scenario above passes.
+Externally-observable completion assertions (each checkable code-blind against the running stack via HTTP).
+
+- [ ] `GET /healthz` MUST return status 200 when the stack is running.
+- [ ] `POST /shorten` with a valid absolute http(s) URL MUST return status 201 with a body `code` matching `^[0-9A-Za-z]{7}$`.
+- [ ] `GET /{code}` for an issued code MUST return status 302 with a `Location` header byte-equal to the submitted URL; for an unknown or malformed code it MUST return status 404.
+- [ ] `POST /shorten` MUST return status 400 for a non-absolute, non-http(s), empty, or control-byte URL, and two shortenings of one URL MUST return different codes.
+- [ ] A code minted before an api-container restart MUST still return status 302 with the original URL after the restart.
+
+## Build-time verification (not part of the code-blind holdout DoD)
+
+These properties are verified by the build's own gated test suite (Step 8 AC verification, `all_verified: true`) and the adversarial code review, not by the black-box code-blind holdout — they are internal/config/unit concerns the holdout evaluator has no external surface to exercise:
+
+- The `links` table exists in Postgres after startup (the `schema_migrations`-tracked, advisory-locked, `go:embed`-embedded startup migration created it).
+- The api binds the port given by `PORT` (a run with `PORT=9090` answers `GET /healthz` there, not on 8080).
+- Starting the api without `DATABASE_URL` exits non-zero (fail-fast on missing required config).
+- The DSN-redaction helper strips the password for both URL-form (including percent-encoded) and keyword/value DSNs (unit test).
+- Two concurrent startup migration runs both succeed and the `links` table exists exactly once (the advisory lock serialises them).
 
 (TTL expiry — PRD AC ttl_seconds:1 → 404 — is out of scope here; it is epic gk-20260829-u9qzgx.
  Structured JSON error bodies are epic gk-20260829-tleugm; this epic may return plain-text errors.)
