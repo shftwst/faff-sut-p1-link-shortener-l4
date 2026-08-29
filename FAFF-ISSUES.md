@@ -695,3 +695,124 @@ Ref: `faff-prep/SKILL.md:194`, `:196`, `:198`, `:200`, `:190`; `contract-defs.js
 FAFF-922); `spec-judge-evidence.js`; `run-20260819-142731-lights-out/gk-20260819-weudrt/park-record.json`
 (epoch-15 park, infosec major standing) and its `spec-review/` scratch dir (no judge artifact);
 `.faffrc.yaml:95` (spec_judge block, added Aug 29, uncommitted).
+
+## P1: The code-review deadline is sliced below the per-attempt timeout, so a slow-but-working local backend is truncated to empty and the whole mandatory chain fails closed
+
+The L4 code-review slot (`faffter-dark-adversarial-review`, `review-call.mjs`) is passed both
+`--timeout` and `--deadline`. The deadline is a global wall-clock budget sliced per backend
+(`deadline / backend-count`); each attempt is clamped to `min(timeout, slice-now)`. With a 3-backend
+chain and the SUT's `.faffrc.yaml` (`adversarial.timeout: 900`, `adversarial.deadline: 1800`), the
+per-backend slice is `1800 / 3 = 600s`, which is **below** the 900s per-attempt timeout. `review-call`
+itself warns this on stderr every run: "timeout 900s x ~6 worst-case (~5400s) >= per-backend budget
+600s ... may be cut short; lower this backend's timeout or raise --deadline."
+
+Effect: the primary local backend (`spark-qwen`, a ~27B at ~22 tok/s, TTFT 42-74s) cannot finish a
+`max_tokens:12000` review inside 600s, so it is cut off mid-generation and returns empty content,
+labelled `malformed (empty content) -> advancing (exit 10)`. The chain then advances to the fallbacks;
+if they also fail (see the next finding) the terminal verdict is exit 10 -> `needs-human`, and at L4 a
+no-opinion mandatory review fails closed (park), never ship-skip. Built, gated, AC-verified work is
+parked for want of a review the pipeline truncated itself.
+
+Proof this is the slice, not the model: the **same** `spark-qwen` backend served this epic's
+**spec-review** successfully three rounds running (it is the recorded `pinned-reviewer.json`).
+spec-review passes `--timeout` only and sends no `--deadline` (see the adversarial-deadline/timeout
+asymmetry already noted), so there it runs to the full 900s and completes; code-review clamps it to 600s
+and it empties. One backend, two slots, opposite outcomes, decided entirely by the deadline slice.
+
+The `.faffrc.yaml` comment on `deadline` claims "above timeout so a long primary attempt still leaves
+the fallback chain room" — that reasoning is inverted for a multi-backend chain: the slice, not the raw
+deadline, is what binds each attempt, and `1800 / 3 < 900`.
+
+Fix: size the code-review deadline so the per-backend slice is at least the per-attempt timeout, i.e.
+`deadline >= timeout * backend-count` (with 3 backends and timeout 900, deadline >= 2700), or drop
+`--deadline` for code-review and let `--timeout` govern as spec-review does, or lower the slow backend's
+own `timeout`. Better: `review-call` already computes the "slice < timeout" condition it warns about;
+at L4 it could treat a self-truncated (deadline-clamped) empty as a transport/availability outcome
+distinct from a model that genuinely returned nothing, rather than folding both into `malformed`.
+
+Ref: `run-20260829-100405-lights-out/gk-20260829-u9qzgx/review/round1-stderr.log`, `round2-stderr.log`
+(the budget warning + "malformed (empty content) -> advancing"), `round1-exit.txt`/`round2-exit.txt`
+(`REVIEW_EXIT=10`), `run-round1.sh` (`--timeout 900 --deadline 1800`), `review/backends.json` (3-backend
+chain), `spec-review/pinned-reviewer.json` (same spark-qwen served spec-review clean);
+`faffter-dark-adversarial-review/review-call.mjs`; `.faffrc.yaml` `adversarial.timeout`/`deadline`.
+Related: the deadline/timeout asymmetry memo and the earlier "streaming idle-hangs against a buffering
+backend" P1.
+
+## P1: The whole code-review fallback pool is fragile — one local backend empties out structurally, one free backend is quota-capped — so a single truncation parks the run
+
+Beyond the slice truncation above, the other two code-review backends failed independently in the same
+TTL park, so the chain had no healthy member to fall through to:
+
+- `openrouter deepseek/deepseek-v4-flash-0731` returned **empty content even in isolation**: an isolated
+  single-backend diagnostic ran it alone, `reasoning_off`, minimal context, `--timeout 400`, and it
+  still produced `non-findings output (empty content) (exit 10)`. So this is not the deadline slice; the
+  backend returns an empty content field regardless of budget. Likely a response-shape mismatch (content
+  delivered in a reasoning channel the transport does not read) or a wrong/unsupported model id. Unusable
+  as a reviewer until diagnosed.
+- `gemini models/gemma-4-31b-it` returned **HTTP 429 quota-exceeded** (exit 5) on every attempt across
+  both rounds. Free-tier quota is exhausted; dead until reset or a paid key.
+
+So the fail-closed park was over-determined: primary truncated (config), fallback-1 empty (structural),
+fallback-2 rate-limited (quota). A reviewer pool where the primary is timing-fragile, one fallback is
+structurally broken, and the last is a rate-limited free tier gives the mandatory L4 gate no reliable
+member, and any single-backend hiccup parks otherwise-shippable work.
+
+This restates, on the code-review side and with fresh evidence, the standing "guard against a reviewer
+that can only ever reject" / reviewer-stability concerns, but the failure here is availability, not
+calibration: the backends did not judge harshly, they produced no judgement at all.
+
+Fix: give the code-review slot at least one reliable, correctly-shaped backend (a paid/hosted model
+whose response shape `review-call` parses) as primary or guaranteed fallback; verify `deepseek-v4-flash`'s
+model id and OpenRouter response shape before trusting it as a reviewer; treat the gemini free tier as
+best-effort only. Separately, `review-call` distinguishing a self-truncated empty (retryable/availability)
+from a genuine empty (backend broken) would stop one config-truncation from consuming the whole chain.
+
+Ref: `run-20260829-100405-lights-out/gk-20260829-u9qzgx/review/diag-stderr.log` (deepseek isolated,
+`--timeout 400`, "produced non-findings output (empty content) (exit 10)"), `diag-backend.json`,
+`diag-output.md` (0 bytes); `round1-stderr.log`/`round2-stderr.log` (gemini HTTP 429 exit 5);
+`review-verdict.json` / `park.md` (`adversarial_outcome: reviewer-pool-unavailable`, terminal exit 10 ->
+needs-human); `.faffrc.yaml` `adversarial.refs`.
+
+## P1: L4 drive cost is dominated by per-call context size, not call count or cache churn — ~184k cached tokens re-read per call to emit ~850 output tokens
+
+Measured over `run-20260829-100405-lights-out` (clean-PRD mint, one epic shipped, one parked), drive
+session `225c9b53` plus its 11 build/producer subagent transcripts, 10:04-13:34 (3h30m):
+
+| Metric | Value |
+| --- | --- |
+| API calls (assistant turns with usage) | 1,349 |
+| cache_read per call | avg 183,998, median 115,478, max 582,874 |
+| output per call | avg 847 |
+| cache_read : cache_write ratio | ~30 : 1 (248.2M read vs 8.3M write over these transcripts) |
+
+The profile: the drive re-reads a book-sized context (115-184k tokens) every turn to emit a paragraph
+(~850 tokens). Caching is working well (30:1 read:write, so the prefix is stable and reused, not
+thrashing); the cost driver is the **size** of the re-read context, not churn and not an excessive call
+count. `faff economics` prices the full run (drive + all build subagents) at ~680M tokens / ~$605 at the
+Opus map rate; a direct parse of these 12 transcript files sums to ~258M (the balance is subagent
+transcripts economics also counts). Either way the per-call shape is the robust, actionable figure.
+
+The lever is per-call context. This is the same mechanism as the P0 at the top of this file (spec-review
+injects the entire faff `SKILL.md` as reviewer context; removing it took one prompt from ~67K to ~8.3K
+tokens). If the drive and its subagents each carry the full gateway `SKILL.md` + spec + PRD + growing
+history on every call, ~115k/call is the result. Shrinking the median context from ~115k toward ~30-50k
+would cut the token bill roughly 2-3x on a run of this length.
+
+Note also that the token-budget governor did not bind: `.faffrc.yaml` sets `budget.tokens: 300000000`
+with `at_ceiling: stop`, and `faff budget check` reported only ~74K spent with `breached: []` while
+`faff economics` reported ~680M consumed. The two accounting paths disagree by four orders of magnitude,
+so the 300M ceiling was inert and the run ran ~2.3x past its nominal token cap without the stop firing.
+`budget check` appears to meter only a narrow slice (external attempts) while `economics` reads the real
+Opus transcript spend. If a hard token/dollar stop is wanted on an unattended drain, the ceiling as
+configured does not deliver it (a `budget.cost` dollar ceiling is the FAFF-427-recommended governor, but
+it depends on the same accounting path binding).
+
+Fix / investigate: shrink per-call context (do not inject the full `SKILL.md`/gateway into every drive
+and subagent call; carry only the slice each call needs, per the top P0); and reconcile `faff budget
+check` with `faff economics` so a configured `budget.tokens`/`budget.cost` ceiling actually binds against
+real spend.
+
+Ref: drive transcript `~/.claude/projects/-Users-shftwst-workspace-shftwst-faff-p1-link-shortener-l4/225c9b53-*.jsonl`
+(+ `225c9b53-*/subagents/*.jsonl`), usage fields per assistant turn; `faff economics --run-dir
+run-20260829-100405-lights-out --by class` (~680M / ~$605, reconciles=true) vs `faff budget check`
+(~74K spent, breached []); the top P0 (SKILL.md injection, 67K->8.3K).
