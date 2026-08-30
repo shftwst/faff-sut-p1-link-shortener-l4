@@ -104,6 +104,7 @@ adversarial:
     #keepgoing_bound: 2          # optional; else the SKILL's safe small default
     refs:
       - gemini-gemma-free
+      - openrouter-gemma-paid
   # Per-consumer output-token TOTAL cap (FAFF-911), reasoning + content. Resolution:
   # adversarial.<consumer>.max_tokens || adversarial.max_tokens || 2000.
   #
@@ -122,6 +123,7 @@ adversarial:
                         # even in isolation, exit 10) and gemini-gemma-free dropped (429 quota wall);
                         # both stay available to spec_review/spec_judge above for re-diagnosis.
       - spark-qwen-3-8         # primary: local, free; with deadline 2400 it gets its full 900s
+      - gemini-gemma-free
       - openrouter-gemma-paid  # backup: paid gemma, no 429, shape parses
   spec_review:
     max_tokens: 12000
